@@ -179,7 +179,13 @@
             let grandTotal = 0;
             currentFilteredData.forEach(p => grandTotal += hitungBiayaRaw(p));
             wsData.push([globalNamaKegiatan, '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
-            wsData.push(['', '', '', '', '', '', '', '', 'Harga/Nomor:', globalHarga, '', '', '', '', '', '', '', '']);
+            
+            // ====================================================
+            // STEP 4: UBAH TEKS HARGA/NOMOR DI EXCEL
+            // ====================================================
+            wsData.push(['', '', '', '', '', '', '', '', 'Harga/Nomor:', 'Paket Bertingkat', '', '', '', '', '', '', '', '']);
+            // ====================================================
+
             wsData.push(['', '', '', '', '', '', '', 'Kickboard', 'Kickboard', 'Fins', 'Gbebas', 'Gbebas', 'Gbebas', 'Gdada', 'Gdada', 'Gdada', 'Gpunggung', 'Gpunggung', 'Gpunggung', 'Gkupu', 'Gkupu', 'Gkupu', 'IM', 'IM', 'Jumlah Total :', grandTotal, '', '']);
             wsData.push(['NO', 'NAMA LENGKAP', 'L/P', 'ASAL SEKOLAH / KLUB', 'THN LAHIR', 'GROUP', 'SEED TIME',
                 'KB GB 25M', 'KB GD 25M', 'FINS 25M', 'GB 25M', 'GB 50M', 'GB 100M',
@@ -677,4 +683,3 @@
         };
         reader.readAsText(file);
     });
-
