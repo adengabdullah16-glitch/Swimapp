@@ -1,0 +1,406 @@
+// Swimapp - Buku acara dan rekap result
+    // ============================================================
+    // BUKU ACARA v16.2 — TANPA GARIS & DURASI GLOBAL
+    // ============================================================
+    function renderBukuAcara() {
+        const container = document.getElementById('bukuAcaraContainer');
+        if (!container) return;
+        const fragment = document.createDocumentFragment();
+        
+        let globalTotalMenit = 0;
+        let globalTotalHeat = 0;
+        
+        const printHeaderDiv = document.createElement('div');
+        printHeaderDiv.className = 'print-header';
+        printHeaderDiv.innerHTML = `<h1 id="printTitleBukuAcara">${esc(globalNamaKegiatan)}</h1><h2>BUKU ACARA / HEAT SHEET</h2>`;
+        fragment.appendChild(printHeaderDiv);
+
+        const selectedGroup = document.getElementById('filterGroup').value.toUpperCase();
+        const selectedHeat = document.getElementById('filterHeat').value;
+        const selectedGender = document.getElementById('filterGenderBuku').value;
+        const lanesCount = parseInt(document.getElementById('inpLanes').value) || 8;
+        
+        // Toggle Header Heat
+        const showJamHeat = document.getElementById('chkShowJamHeat') ? document.getElementById('chkShowJamHeat').checked : true;
+        
+        // Hide kolom print
+        const hideYob = document.getElementById('chkHideYob').checked;
+        const hideTeam = document.getElementById('chkHideTeam').checked;
+        const hideSeed = document.getElementById('chkHideSeed').checked;
+        const hideKet = document.getElementById('chkHideStatus').checked;
+
+        // Start Time Global
+        const jamMulaiEl = document.getElementById('inpJamMulai');
+        const jamMulaiGlobal = jamMulaiEl ? jamMulaiEl.value : '08:00';
+
+        // Jam heat dihitung dari SELURUH acara; filter hanya menentukan heat mana yang ditampilkan.
+        // (Sebelumnya jam dihitung ulang dari jam mulai saat difilter, jadi jadwal per group salah.)
+        let validData = dataPeserta.filter(p => p.nama && p.nama.trim() !== '' && hasValidTahun(p));
+
+        const skipped = dataPeserta.filter(p => p.nama && p.nama.trim() !== '' && !hasValidTahun(p)).length;
+
+        if (validData.length === 0) {
+            const emptyDiv = document.createElement('div');
+            emptyDiv.style.cssText = 'text-align:center; padding:50px; color:#94a3b8;';
+            emptyDiv.textContent = skipped > 0 ? `Tidak ada peserta valid. (${skipped} atlet belum isi tahun lahir.)` : 'Tidak ada peserta untuk filter yang dipilih.';
+            fragment.appendChild(emptyDiv);
+            container.innerHTML = '';
+            container.appendChild(fragment);
+            const panel = document.getElementById('estimasiPanel');
+            if (panel) panel.classList.remove('show');
+            return;
+        }
+
+        if (skipped > 0) {
+            const infoDiv = document.createElement('div');
+            infoDiv.style.cssText = 'background:#fef3c7; border:1px solid #fcd34d; color:#78350f; padding:10px 14px; border-radius:8px; margin-bottom:15px; font-size:12px; font-weight:700;';
+            infoDiv.textContent = `⚠️ ${skipped} atlet di-skip karena belum mengisi tahun lahir.`;
+            fragment.appendChild(infoDiv);
+        }
+
+        let hasData = false;
+        const sortedEvents = [...customEvents].sort((a, b) => parseInt(a.title) - parseInt(b.title));
+
+        sortedEvents.forEach(evConfig => {
+            let participants = validData.filter(p => p[evConfig.evKey] && p.jk === evConfig.jk);
+            if (participants.length === 0) return;
+            const showEvent = selectedGender === 'ALL' || evConfig.jk === selectedGender;
+            let titleShown = false;
+
+            const autoDesc = getAutoDescription(evConfig.evKey, evConfig.jk);
+            const eventName = `${evConfig.title} - ${autoDesc}`;
+            const heats = distributeAthletesToHeats(participants, lanesCount);
+            const totalHeats = heats.length;
+            
+            // Hitung durasi menit per heat berdasarkan jarak & input global
+            const estimasiMenitPerHeat = getEstimasiMenit(evConfig.evKey);
+
+            heats.forEach((chunk, hIdx) => {
+                const heatNum = hIdx + 1;
+                const jamMulaiStr = formatJamMulai(jamMulaiGlobal, globalTotalMenit);
+                globalTotalMenit += estimasiMenitPerHeat;
+                globalTotalHeat++;
+                if (!showEvent) return;
+                if (selectedGroup !== 'ALL' && (chunk.__groupLabel || '') !== selectedGroup) return;
+                if (selectedHeat !== 'ALL' && parseInt(selectedHeat) !== heatNum) return;
+                hasData = true;
+
+                const laneOrder = getLaneOrder(lanesCount);
+                let assignMap = {};
+                for (let idx = 0; idx < chunk.length; idx++) assignMap[laneOrder[idx]] = chunk[idx];
+
+                const groupLabel = chunk.__groupLabel || '';
+                
+
+                // Build Header Baru (Tanpa Kotak & Tanpa Group di Header)
+                const jamHtml = showJamHeat ? `<span class="heat-text-jam">${jamMulaiStr}</span>` : '';
+                
+                const isFirstHeatForEvent = !titleShown;
+                titleShown = true;
+                const eventTitleHtml = isFirstHeatForEvent ? `<div class="heat-event-title">${eventName.toUpperCase()}</div>` : '';
+
+                let blockHtml = `<div class="event-block">
+                    ${eventTitleHtml}
+                    <div class="heat-top-bar">
+                        <div class="heat-top-left">
+                            <span class="heat-text-heat">HEAT ${String(heatNum).padStart(2, '0')} / ${totalHeats}</span>
+                        </div>
+                        <div class="heat-top-right">
+                            ${jamHtml}
+                        </div>
+                    </div>
+                    <table class="heat-table">
+                    <colgroup>
+                        <col style="width:40px">
+                        <col style="width:30%">
+                        <col style="width:80px" class="${hideYob ? 'col-print-hide' : ''}">
+                        <col style="width:90px">
+                        <col style="width:30%" class="${hideTeam ? 'col-print-hide' : ''}">
+                        <col style="width:80px" class="${hideSeed ? 'col-print-hide' : ''}">
+                        <col style="width:100px">
+                        <col style="width:80px" class="${hideKet ? 'col-print-hide' : ''}">
+                    </colgroup>
+                    <thead><tr>
+                        <th class="c">Ln</th>
+                        <th>Athlete Name</th>
+                        <th class="c ${hideYob ? 'col-print-hide' : ''}">YoB</th>
+                        <th class="c">Group</th>
+                        <th class="${hideTeam ? 'col-print-hide' : ''}">Team Name</th>
+                        <th class="c ${hideSeed ? 'col-print-hide' : ''}">Seedtime</th>
+                        <th class="c">Hasil</th>
+                        <th class="c ${hideKet ? 'col-print-hide' : ''}">KET</th>
+                    </tr></thead><tbody>`;
+
+                for (let lane = 1; lane <= lanesCount; lane++) {
+                    let p = assignMap[lane];
+                    if (p) {
+                        let yob = p.tahun ? String(p.tahun).trim() : '';
+                        let age = yob ? (COMP_YEAR - parseInt(yob)) : '';
+                        let ag = groupName(getGroupLabel(p));
+                        let hasilVal = p.hasil && p.hasil[evConfig.evKey] != null ? formatHasil(p.hasil[evConfig.evKey]) : '';
+                        let originalIdx = p.id;
+                        let statusVal = p.statusHasil && p.statusHasil[evConfig.evKey] ? p.statusHasil[evConfig.evKey] : '';
+                        let seedVal = p.seed || 'NT';
+                        blockHtml += `<tr>
+                            <td class="c">${lane}</td>
+                            <td>${esc(p.nama.toUpperCase())}</td>
+                            <td class="c ${hideYob ? 'col-print-hide' : ''}">${yob} ${age !== '' ? '('+age+')' : ''}</td>
+                            <td class="c">${ag}</td>
+                            <td class="${hideTeam ? 'col-print-hide' : ''}">${esc((p.klub || '').toUpperCase())}</td>
+                            <td class="c ${hideSeed ? 'col-print-hide' : ''}">${seedVal}</td>
+                            <td class="c"><input type="text" class="hasil-input" data-idx="${originalIdx}" data-ev="${evConfig.evKey}" value="${hasilVal}" maxlength="9" placeholder="--:--.---"></td>
+                            <td class="c ${hideKet ? 'col-print-hide' : ''}">
+                                <select class="status-select ${statusVal ? statusVal.toLowerCase() : ''}" data-idx="${originalIdx}" data-ev="${evConfig.evKey}" onchange="updateStatusHasil(this)">
+                                    <option value="">-</option><option value="DQ" ${statusVal === 'DQ' ? 'selected' : ''}>DQ</option><option value="DNS" ${statusVal === 'DNS' ? 'selected' : ''}>DNS</option><option value="DNF" ${statusVal === 'DNF' ? 'selected' : ''}>DNF</option>
+                                </select>
+                            </td>
+                        </tr>`;
+                    } else {
+                        blockHtml += `<tr><td class="c">${lane}</td><td class="empty">&lt;Empty&gt;</td><td class="${hideYob ? 'col-print-hide' : ''}"></td><td></td><td class="${hideTeam ? 'col-print-hide' : ''}"></td><td class="${hideSeed ? 'col-print-hide' : ''}"></td><td></td><td class="${hideKet ? 'col-print-hide' : ''}"></td></tr>`;
+                    }
+                }
+                blockHtml += `</tbody></table></div>`;
+                const tempDiv = document.createElement('div');
+                tempDiv.innerHTML = blockHtml;
+                while (tempDiv.firstChild) fragment.appendChild(tempDiv.firstChild);
+            });
+        });
+
+        if (!hasData) {
+            const emptyDiv = document.createElement('div');
+            emptyDiv.style.cssText = 'text-align:center; padding:50px; color:#94a3b8;';
+            emptyDiv.textContent = 'Tidak ada peserta yang memenuhi kriteria filter.';
+            fragment.appendChild(emptyDiv);
+        }
+        
+        container.innerHTML = '';
+        container.appendChild(fragment);
+
+        // Update Panel Ringkasan di ATAS
+        const panel = document.getElementById('estimasiPanel');
+        if (panel) {
+            if (hasData) {
+                panel.classList.add('show');
+                const infoTotalHeat = document.getElementById('infoTotalHeat');
+                const infoDurasi = document.getElementById('infoDurasi');
+                const infoJamMulai = document.getElementById('infoJamMulai');
+                const infoJamSelesai = document.getElementById('infoJamSelesai');
+                if (infoTotalHeat) infoTotalHeat.textContent = globalTotalHeat;
+                if (infoDurasi) infoDurasi.textContent = globalTotalMenit + ' menit';
+                if (infoJamMulai) infoJamMulai.textContent = jamMulaiGlobal.replace(':','.');
+                if (infoJamSelesai) infoJamSelesai.textContent = formatJamMulai(jamMulaiGlobal, globalTotalMenit);
+            } else {
+                panel.classList.remove('show');
+            }
+        }
+    }
+
+    // Saat mengetik: hanya format tampilan. Saat selesai (pindah kolom / Enter): simpan sebagai milidetik.
+    const bukuAcaraEl = document.getElementById('bukuAcaraContainer');
+    bukuAcaraEl.addEventListener('input', function(e) {
+        if (!e.target.classList.contains('hasil-input')) return;
+        e.target.value = formatDigits(e.target.value);
+    });
+    bukuAcaraEl.addEventListener('change', function(e) {
+        if (!e.target.classList.contains('hasil-input')) return;
+        const idx = idxById(e.target.dataset.idx);
+        if (idx < 0) return;
+        const p = dataPeserta[idx];
+        const evKey = e.target.dataset.ev;
+        const raw = e.target.value.replace(/\D/g, '').slice(0, 7);
+        if (!p.hasil) p.hasil = {};
+        if (raw.length === 0) delete p.hasil[evKey];
+        else if (raw.length < 6) {
+            showToast('⚠️ Ketik minimal 6 digit: menit-detik-milidetik, mis. 003512 = 00:35.12', 'error', 4000);
+            e.target.value = p.hasil[evKey] != null ? formatHasil(p.hasil[evKey]) : '';
+            return;
+        } else p.hasil[evKey] = digitsToMs(raw);
+        e.target.value = p.hasil[evKey] != null ? formatHasil(p.hasil[evKey]) : '';
+        isDirty = true;
+        saveData();
+    });
+
+    window.updateStatusHasil = function(el) {
+        const idx = idxById(el.dataset.idx);
+        if (idx < 0) return;
+        const evKey = el.dataset.ev;
+        const v = el.value;
+        if (!dataPeserta[idx].statusHasil) dataPeserta[idx].statusHasil = {};
+        if (v) dataPeserta[idx].statusHasil[evKey] = v; else delete dataPeserta[idx].statusHasil[evKey];
+        el.className = 'status-select ' + (v ? v.toLowerCase() : '');
+        isDirty = true;
+        saveData();
+    };
+
+    window.clearAllResults = async function() {
+        if (!(await uiConfirm('Hapus SEMUA catatan waktu (hasil) di database?', '🗑️ Hapus semua hasil'))) return;
+        dataPeserta.forEach(p => { p.hasil = {}; p.ketHasil = {}; p.statusHasil = {}; });
+        isDirty = true;
+        saveData();
+        renderBukuAcara(); renderResult(); renderSertifikat(); renderBestSwimmer();
+        alert('Semua catatan waktu berhasil dihapus.');
+    };
+
+    // ============================================================
+    // RESULT — REKAP PER GROUP
+    // ============================================================
+    window.populateResultEvents = function() {
+        const sel = document.getElementById('resFilterEvent');
+        if (!sel) return;
+        let html = '<option value="ALL">SEMUA EVENT</option>';
+        const sortedEvents = [...customEvents].sort((a, b) => parseInt(a.title) - parseInt(b.title));
+        sortedEvents.forEach(ev => {
+            const autoDesc = getAutoDescription(ev.evKey, ev.jk);
+            html += `<option value="${ev.evKey}_${ev.jk}">${ev.title} - ${autoDesc}</option>`;
+        });
+        const prev = sel.value;
+        sel.innerHTML = html;
+        if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+    };
+
+    function renderResult() {
+        const container = document.getElementById('resultContainer');
+        if (!container) return;
+        let htmlContainer = `<div class="result-header-title">RESULT - ${esc(globalNamaKegiatan.toUpperCase())}</div>`;
+
+        const fEvent = document.getElementById('resFilterEvent').value;
+        const fGroup = document.getElementById('resFilterGroup').value.toUpperCase();
+        const fGender = document.getElementById('resFilterGender').value;
+        const hideYob = document.getElementById('resChkHideYob').checked;
+        const hideAG = document.getElementById('resChkHideAG').checked;
+        const hideSeed = document.getElementById('resChkHideSeed').checked;
+        const hideKlub = document.getElementById('resChkHideKlub').checked;
+
+        let hasData = false;
+        const sortedEvents = [...customEvents].sort((a, b) => parseInt(a.title) - parseInt(b.title));
+
+        sortedEvents.forEach(evConfig => {
+            if (fEvent !== 'ALL' && fEvent !== `${evConfig.evKey}_${evConfig.jk}`) return;
+
+            let participants = [];
+            dataPeserta.forEach(p => {
+                const hasTime = p.hasil && p.hasil[evConfig.evKey] != null;
+                const hasStatus = p.statusHasil && p.statusHasil[evConfig.evKey];
+                if (p[evConfig.evKey] && p.jk === evConfig.jk && (hasTime || hasStatus)) {
+                    if (!hasValidTahun(p)) return;
+                    const pGroup = getGroupLabel(p);
+                    if (fGroup !== 'ALL' && pGroup !== fGroup) return;
+                    if (fGender !== 'ALL' && p.jk !== fGender) return;
+                    participants.push(p);
+                }
+            });
+
+            if (participants.length === 0) return;
+            hasData = true;
+
+            const byGroup = {};
+            participants.forEach(p => {
+                const g = getGroupLabel(p);
+                if (!byGroup[g]) byGroup[g] = [];
+                byGroup[g].push(p);
+            });
+
+            const sortedGroups = Object.keys(byGroup).sort((a, b) => (GROUP_ORDER[a] || 99) - (GROUP_ORDER[b] || 99));
+
+            sortedGroups.forEach(groupLabel => {
+                const groupParticipants = byGroup[groupLabel];
+
+                const statusPriority = { '': 0, 'DNF': 1, 'DNS': 2, 'DQ': 3 };
+                groupParticipants.sort((a, b) => {
+                    const statusA = (a.statusHasil && a.statusHasil[evConfig.evKey]) || '';
+                    const statusB = (b.statusHasil && b.statusHasil[evConfig.evKey]) || '';
+                    const prioA = statusPriority[statusA] !== undefined ? statusPriority[statusA] : 4;
+                    const prioB = statusPriority[statusB] !== undefined ? statusPriority[statusB] : 4;
+                    if (prioA !== prioB) return prioA - prioB;
+                    const timeA = parseInt(a.hasil && a.hasil[evConfig.evKey]) || 999999;
+                    const timeB = parseInt(b.hasil && b.hasil[evConfig.evKey]) || 999999;
+                    return timeA - timeB;
+                });
+
+                const autoDesc = getAutoDescription(evConfig.evKey, evConfig.jk);
+                const fullTitle = `${evConfig.title} - ${autoDesc}`;
+
+                htmlContainer += `<div class="res-group">
+                    <div class="res-group-title">
+                        ${fullTitle.toUpperCase()}
+                        <span class="res-group-badge">📊 ${groupName(groupLabel)}</span>
+                    </div>
+                    <table class="result-line-style">
+                        <thead><tr>
+                            <th style="width:50px; text-align:center;">NO</th>
+                            <th style="width:30%;">NAMA ATLET</th>
+                            <th style="width:22%;" class="${hideKlub ? 'col-print-hide' : ''}">KLUB / SEKOLAH</th>
+                            <th style="width:60px; text-align:center;" class="${hideYob ? 'col-print-hide' : ''}">YOB</th>
+                            <th style="width:80px; text-align:center;" class="${hideAG ? 'col-print-hide' : ''}">GROUP</th>
+                            <th style="width:60px; text-align:center;" class="${hideSeed ? 'col-print-hide' : ''}">SEED</th>
+                            <th style="width:110px; text-align:center;">WAKTU</th>
+                            <th style="width:120px; text-align:center;" class="no-print">KET</th>
+                        </tr></thead><tbody>`;
+
+                groupParticipants.forEach((p, idx) => {
+                    const originalIdx = p.id;
+                    const ketVal = p.ketHasil && p.ketHasil[evConfig.evKey] ? p.ketHasil[evConfig.evKey] : '';
+                    const timeStr = p.hasil && p.hasil[evConfig.evKey] != null ? formatHasil(p.hasil[evConfig.evKey]) : '';
+                    const statusVal = p.statusHasil && p.statusHasil[evConfig.evKey] ? p.statusHasil[evConfig.evKey] : '';
+                    const yob = p.tahun || '';
+                    const gLabel = groupName(getGroupLabel(p));
+                    const seed = p.seed || 'NT';
+
+                    let rowClass = ''; let medalIcon = '';
+                    if (statusVal === '') {
+                        if (idx === 0) { rowClass = 'podium-1'; medalIcon = '🥇 '; }
+                        else if (idx === 1) { rowClass = 'podium-2'; medalIcon = '🥈 '; }
+                        else if (idx === 2) { rowClass = 'podium-3'; medalIcon = '🥉 '; }
+                    } else { rowClass = 'status-' + statusVal.toLowerCase(); }
+
+                    let displayTime = timeStr || '-';
+                    let displayKet = ketVal;
+                    if (statusVal !== '') {
+                        displayTime = statusVal;
+                        displayKet = statusVal === 'DQ' ? 'Didiskualifikasi' : (statusVal === 'DNS' ? 'Tidak Ikut Start' : 'Tidak Selesai');
+                    }
+
+                    htmlContainer += `<tr class="${rowClass}">
+                        <td class="center">${idx + 1}</td>
+                        <td style="font-weight:bold;">${medalIcon}${esc((p.nama||'').toUpperCase())}</td>
+                        <td class="${hideKlub ? 'col-print-hide' : ''}">${esc((p.klub||'').toUpperCase())}</td>
+                        <td class="center ${hideYob ? 'col-print-hide' : ''}">${yob}</td>
+                        <td class="center ${hideAG ? 'col-print-hide' : ''}">${gLabel}</td>
+                        <td class="center ${hideSeed ? 'col-print-hide' : ''}">${seed}</td>
+                        <td class="time">${displayTime}</td>
+                        <td class="no-print" style="padding:2px;"><input type="text" class="ket-result-input" style="width:100%;" data-idx="${originalIdx}" data-ev="${evConfig.evKey}" value="${esc(displayKet)}" placeholder="Ket..."></td>
+                    </tr>`;
+                });
+                htmlContainer += `</tbody></table></div>`;
+            });
+        });
+
+        if (!hasData) htmlContainer += '<div style="text-align:center; padding:50px; color:#94a3b8;">Tidak ada catatan waktu yang diinput / cocok dengan filter.</div>';
+
+        htmlContainer += `
+            <div class="res-meta">
+                <div class="ttd-box">
+                    <div class="title">${resultMeta.titimangsa || '...................., ....................'}</div>
+                    <div class="title">Referee,</div>
+                    <div class="space-sign"></div>
+                    <div class="name">${resultMeta.referee || '...................'}</div>
+                </div>
+            </div>
+        `;
+
+        container.innerHTML = htmlContainer;
+    }
+
+    document.getElementById('resultContainer').addEventListener('input', function(e) {
+        if (e.target.classList.contains('ket-result-input')) {
+            const idx = idxById(e.target.dataset.idx);
+            if (idx < 0) return;
+            const evKey = e.target.dataset.ev;
+            const v = e.target.value;
+            if (!dataPeserta[idx].ketHasil) dataPeserta[idx].ketHasil = {};
+            if (v) dataPeserta[idx].ketHasil[evKey] = v; else delete dataPeserta[idx].ketHasil[evKey];
+            isDirty = true;
+            saveData();
+        }
+    });
+
