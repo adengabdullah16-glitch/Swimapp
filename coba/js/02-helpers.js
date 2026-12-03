@@ -86,11 +86,22 @@
     // ============================================================
     // HELPER: BIAYA, NOMOR, FORMAT
     // ============================================================
+    // ====================================================
+    // STEP 2: FUNGSI HARGA BERTINGKAT (DIPERBARUI)
+    // ====================================================
     function hitungBiayaRaw(p) {
         let count = 0;
         EVENTS.forEach(ev => { if (p[ev.key]) count++; });
-        return count * globalHarga;
+        
+        if (count === 0) return 0;
+        if (count === 1) return 100000;
+        if (count === 2) return 150000;
+        
+        // Jika 3 nomor atau lebih: 225.000 + (sisa nomor x 75.000)
+        return 225000 + ((count - 3) * 75000);
     }
+    // ====================================================
+
     function hitungNomorRaw(p) {
         let count = 0;
         EVENTS.forEach(ev => { if (p[ev.key]) count++; });
@@ -221,4 +232,3 @@
         if (s.startsWith('0')) s = '62' + s.substring(1);
         return s;
     }
-
