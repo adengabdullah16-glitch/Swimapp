@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+<title>Swimapp - Sistem Lomba Renang</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- ==================== LOGIN OVERLAY (PESERTA / CLUB) ==================== -->
+<div class="login-overlay" id="loginOverlay">
+    <div class="login-card">
+        <div class="login-logo" id="loginLogo">🏊‍♂️</div>
+        <div class="login-title">SWIMAPP</div>
+        <div class="login-subtitle">Sistem Pendaftaran Lomba Renang</div>
+
+        <div class="login-tabs" id="loginTabs">
+            <button type="button" class="login-tab active" data-logintab="login" onclick="switchLoginTab('login')">🔓 MASUK</button>
+            <button type="button" class="login-tab" data-logintab="register" onclick="switchLoginTab('register')">📝 DAFTAR CLUB</button>
+        </div>
+
+        <div class="login-form active" id="formLogin">
+            <div class="login-input-group">
+                <label>📧 EMAIL</label>
+                <input type="email" id="inpLoginEmail" placeholder="email@contoh.com" autocomplete="username" inputmode="email">
+            </div>
+            <div class="login-input-group">
+                <label>🔐 PASSWORD</label>
+                <input type="password" id="inpLoginPassword" placeholder="Password..." autocomplete="current-password" onkeydown="if(event.key==='Enter') doLoginPeserta()">
+            </div>
+            <button type="button" class="login-btn" id="btnLoginPeserta" onclick="doLoginPeserta()">🔓 MASUK APLIKASI</button>
+            <div class="login-error" id="loginError"></div>
+            <div class="login-success" id="loginInfo"></div>
+            <div class="login-hint"><a href="#" class="login-link" onclick="doForgotPassword(); return false;">Lupa password?</a> · Club baru? Klik tab <b>DAFTAR CLUB</b>.</div>
+        </div>
+
+        <div class="login-form" id="formRegister">
+            <div class="login-input-group">
+                <label>🏊 NAMA CLUB / SEKOLAH *</label>
+                <input type="text" id="inpRegClub" placeholder="Contoh: KSC Swimming Club" autocomplete="organization">
+            </div>
+            <div class="login-input-group">
+                <label>👨‍🏫 NAMA OFFICIAL / PELATIH *</label>
+                <input type="text" id="inpRegOfficial" placeholder="Nama lengkap pelatih..." autocomplete="name">
+            </div>
+            <div class="login-input-group">
+                <label>📱 NO. WA AKTIF *</label>
+                <input type="tel" id="inpRegWa" placeholder="08xxxxxxxxxx" autocomplete="tel">
+            </div>
+            <div class="login-input-group">
+                <label>📧 EMAIL (untuk login) *</label>
+                <input type="email" id="inpRegEmail" placeholder="email@contoh.com" autocomplete="email" inputmode="email">
+            </div>
+            <div class="login-input-group">
+                <label>🔐 PASSWORD * (min. 6 karakter)</label>
+                <input type="password" id="inpRegPassword" placeholder="Password..." autocomplete="new-password">
+            </div>
+            <div class="login-input-group">
+                <label>🔐 KONFIRMASI PASSWORD *</label>
+                <input type="password" id="inpRegPassword2" placeholder="Ulangi password..." autocomplete="new-password" onkeydown="if(event.key==='Enter') doRegisterPeserta()">
+            </div>
+            <button type="button" class="login-btn success" id="btnRegisterPeserta" onclick="doRegisterPeserta()">📝 BUAT AKUN CLUB</button>
+            <div class="login-error" id="registerError"></div>
+            <div class="login-success" id="registerSuccess"></div>
+        </div>
+
+        <div class="login-form" id="formRecovery">
+            <p style="font-size:12px; color:#475569; margin-bottom:14px; font-weight:700;">🔑 Buat password baru untuk akun Anda.</p>
+            <div class="login-input-group">
+                <label>PASSWORD BARU (min. 6 karakter)</label>
+                <input type="password" id="inpRecPass" autocomplete="new-password">
+            </div>
+            <div class="login-input-group">
+                <label>ULANGI PASSWORD BARU</label>
+                <input type="password" id="inpRecPass2" autocomplete="new-password" onkeydown="if(event.key==='Enter') doSetNewPassword()">
+            </div>
+            <button type="button" class="login-btn" id="btnSetNewPass" onclick="doSetNewPassword()">💾 SIMPAN PASSWORD BARU</button>
+            <div class="login-error" id="recoveryError"></div>
+        </div>
+        <div class="boot-status" id="bootStatus"></div>
+    </div>
+</div>
+
+<!-- HEADER GLOBAL -->
+<div class="form-header">
+    <h1 id="globalHeaderTitle">SWIMAPP</h1>
+    <p id="globalSubtitle">Sistem Pendaftaran & Buku Acara</p>
+    <div class="header-actions">
+        <span class="role-badge" id="roleBadge">👤 PESERTA</span>
+        <button type="button" class="logout-btn" onclick="doLogout()" title="Keluar dari aplikasi">🚪 LOGOUT</button>
+    </div>
+</div>
+
+<div class="sheet-tabs no-print" id="sheetTabs"></div>
+<div class="save-toast no-print" id="saveToast">💾 Tersimpan</div>
+
+<!-- ==================== VIEW 0: DASHBOARD ==================== -->
+<div class="view" id="view-dashboard">
+    <div class="dashboard-container">
+        <div class="dash-card">
+            <h2>⚙️ Pengaturan Master Kegiatan</h2>
+            <p>Isi nama kegiatan di bawah ini. Judul ini akan otomatis diaplikasikan ke seluruh halaman.</p>
+            <div class="dash-input-group">
+                <label>NAMA KEGIATAN / TEMA:</label>
+                <input type="text" id="inpNamaKegiatan" placeholder="Contoh: KSC SWIMMING COMPETITION 2026" value="KSC SWIMMING COMPETITION 2026 (TIME TRIAL)">
+            </div>
+            <label style="display:flex; gap:10px; align-items:center; justify-content:center; font-weight:800; color:#0f172a; margin:-6px 0 18px; cursor:pointer;">
+                <input type="checkbox" id="chkPendaftaranDibuka" onchange="togglePendaftaran(this.checked)" style="width:20px; height:20px; accent-color:#059669;">
+                Pendaftaran club DIBUKA (club bisa tambah/ubah atlet)
+            </label>
+            <div class="migrasi-warn" id="migrasiWarn">⚠️ Kota, Note Form A3, dan pilihan kolom belum bisa disimpan: kolom database belum ada. Jalankan file <b>migrasi-v2.sql</b> di Supabase → SQL Editor, lalu muat ulang halaman ini.</div>
+            <div class="dash-input-group">
+                <label>KOTA (untuk titimangsa cetak Form A3):</label>
+                <input type="text" id="inpKota" placeholder="Contoh: Bandung" oninput="saveData()">
+            </div>
+            <div class="dash-input-group">
+                <label>NOTE FORM A3 (tampil di layar Form A3 &amp; ikut tercetak):</label>
+                <textarea id="inpNoteForm" rows="4" placeholder="Contoh: Pembayaran ke rek. BRI 1234-5678 a.n. Panitia, paling lambat 20 November 2026." oninput="renderFormNote(); saveData()"></textarea>
+            </div>
+            <div class="dash-check-row">
+                <label><input type="checkbox" id="chkTampilSeed" onchange="onTampilKolomChange()"> Tampilkan kolom SEED TIME</label>
+                <label><input type="checkbox" id="chkTampilKet" onchange="onTampilKolomChange()"> Tampilkan kolom KETERANGAN</label>
+            </div>
+            <p style="font-size:11px; margin:-10px auto 18px; max-width:560px;">Pilihan kolom berlaku untuk layar club dan semua cetakan Form A3. Layar admin selalu menampilkan semua kolom.</p>
+            <div class="dash-actions">
+                <button type="button" class="btn btn-master" onclick="downloadMaster()" style="justify-content:center; padding:15px; font-size:14px;">💾 Simpan Master (JSON)</button>
+                <button type="button" class="btn btn-master" onclick="document.getElementById('masterInput').click()" style="justify-content:center; padding:15px; font-size:14px;">📂 Impor Master (JSON) ke Database</button>
+                <input type="file" id="masterInput" accept=".json" style="display:none;">
+                <button type="button" class="btn btn-success" onclick="document.getElementById('fileInput').click()" style="justify-content:center; padding:15px; font-size:14px; grid-column:1/-1;">📤 Import Form A3 (Excel)</button>
+                <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" style="display:none;">
+            </div>
+        </div>
+
+        <div class="dash-card" style="background: #fef3c7; border-color: #fcd34d;">
+            <h2>🔐 Password Akun Admin</h2>
+            <p>Ubah password akun admin yang sedang login.</p>
+            <div class="dash-input-group"><label>PASSWORD LAMA:</label><input type="password" id="inpOldPassword" placeholder="Masukkan password lama..." autocomplete="off"></div>
+            <div class="dash-input-group"><label>PASSWORD BARU (min. 6 karakter):</label><input type="password" id="inpNewPassword" placeholder="Masukkan password baru..." autocomplete="new-password"></div>
+            <div class="dash-input-group"><label>KONFIRMASI PASSWORD BARU:</label><input type="password" id="inpConfirmPassword" placeholder="Ulangi password baru..." autocomplete="new-password"></div>
+            <div class="dash-actions" style="grid-template-columns: 1fr;">
+                <button type="button" class="btn btn-warning" onclick="doChangePassword()" style="justify-content:center; padding:15px; font-size:14px; background:#f59e0b;">🔑 UBAH PASSWORD ADMIN</button>
+            </div>
+        </div>
+
+        <div class="dash-card" style="text-align:left;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
+                <h2 style="margin:0;">🏊 Akun Club / Peserta Terdaftar</h2>
+                <button type="button" class="btn btn-outline" onclick="renderClubAccounts()">🔄 Refresh</button>
+            </div>
+            <div id="clubAccountsContainer"><div class="club-empty">Belum ada club terdaftar.</div></div>
+        </div>
+
+        <div class="dash-card" style="text-align:left;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:10px;">
+                <h2 style="margin:0;">🎛️ Kontrol Nomor Lomba per GROUP</h2>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-success btn-xs" onclick="applyMatrixPresetDefault()">✨ Preset Default</button>
+                    <button type="button" class="btn btn-outline btn-xs" onclick="applyMatrixAll()">✅ Centang Semua</button>
+                    <button type="button" class="btn btn-outline btn-xs" onclick="applyMatrixNone()">❌ Kosongkan Semua</button>
+                </div>
+            </div>
+            <p style="margin-bottom:8px; font-size:12px;">💡 <b>Centang</b> = nomor dibuka untuk GROUP tersebut. <b>Uncheck</b> = nomor ditutup (checkbox atlet disabled).</p>
+            <div id="matrixInfo" class="matrix-info"></div>
+            <div class="matrix-wrap" id="matrixWrap"><div style="padding:30px; text-align:center; color:#94a3b8;">Memuat matriks...</div></div>
+            <div style="margin-top:12px; display:flex; justify-content:flex-end; gap:8px;">
+                <button type="button" class="btn btn-primary" onclick="saveMatrixAndApply()" style="padding:12px 24px; font-size:14px;">💾 Simpan & Terapkan ke Semua Form</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== VIEW 1: FORM A3 ==================== -->
+<div class="view" id="view-form">
+    <div class="warn-banner" id="warnBannerTahun"><span class="warn-icon">⚠️</span><span id="warnBannerTahunText">Beberapa atlet belum mengisi tahun lahir. Lengkapi agar muncul di Buku Acara.</span></div>
+    <div class="warn-banner" id="lockBanner" style="background:#fee2e2; border-color:#fca5a5; color:#991b1b;"><span class="warn-icon">🔒</span><span id="lockBannerText">Pendaftaran Anda sudah dikunci oleh panitia.</span></div>
+
+    <div class="top-actions no-print">
+        <div class="action-buttons">
+            <button type="button" class="btn btn-primary" onclick="tambahPesertaBaru()" id="btnTambahPeserta">➕ Tambah Atlet</button>
+            <button type="button" class="btn btn-import-peserta peserta-only" onclick="document.getElementById('importPesertaFile').click()" id="btnImportPeserta" style="display:none;">📤 Import Excel</button>
+            <input type="file" id="importPesertaFile" accept=".xlsx,.xls,.csv" style="display:none;">
+            <button type="button" class="btn btn-danger" onclick="deleteSelectedRows()" id="btnBulkDelete" disabled>🗑️ Hapus Baris (0)</button>
+            <button type="button" class="btn btn-warning" onclick="hapusNomorTerpilih()" id="btnHapusNomor" disabled>✖️ Hapus Nomor (0)</button>
+            <button type="button" class="btn btn-outline" onclick="clearRowSelection()" id="btnClearSelection" disabled>Batal Pilih</button>
+        </div>
+        <div class="action-buttons" style="margin-left:auto; gap:6px;">
+            <button type="button" class="btn btn-outline admin-only" onclick="toggleHiddenPanel()" id="btnHiddenCols" style="background:#fef3c7; border-color:#fcd34d; color:#78350f; display:none;">👁️ Hidden Kolom</button>
+            <button type="button" class="btn btn-print" onclick="printFormA3()">🖨️ Print Form</button>
+            <button type="button" class="btn btn-warning" onclick="exportExcel()">📊 Export Form</button>
+            <button type="button" class="btn btn-danger admin-only" onclick="clearAll()" style="display:none;">🗑️ Reset</button>
+        </div>
+        <div class="harga-total-box" style="margin-top:10px; width:100%;">
+            <div class="box-item harga admin-only" style="display:none;">
+                <label>HARGA / NOMOR (Rp)</label>
+                <input type="number" id="inpHarga" placeholder="0" min="0" value="0" oninput="updateHargaGlobal(this.value)">
+            </div>
+            <div class="box-item harga peserta-only">
+                <label>HARGA / NOMOR :</label>
+                <span id="hargaPesertaView" style="font-weight:900; color:#78350f; font-size:13px;">Rp 0</span>
+            </div>
+            <div class="box-item total-nomor"><label>TOTAL NOMOR :</label><input type="text" id="inpTotalNomor" value="0" readonly></div>
+            <div class="box-item total"><label>JUMLAH TOTAL :</label><input type="text" id="inpTotal" value="Rp 0" readonly></div>
+        </div>
+    </div>
+
+    <div class="hidden-panel" id="hiddenPanel">
+        <div class="hidden-panel-title">👁️ Atur Visibilitas Kolom</div>
+        <div class="hidden-panel-list" id="hiddenPanelList"></div>
+        <div style="margin-top:8px;"><button type="button" class="btn btn-xs btn-outline" onclick="showAllColumns()">Tampilkan Semua</button></div>
+    </div>
+
+    <div class="sheet-grid-wrapper">
+        <div class="sheet-grid-scroll" id="sheetScroll">
+            <table class="sheet-table" id="sheetTable">
+                <thead>
+                    <tr>
+                        <th class="row-select-cell no-print" style="width:32px;"><input type="checkbox" id="chkSelectAll" style="width:16px;height:16px;cursor:pointer;accent-color:#fbbf24;" onchange="toggleSelectAll(this)"></th>
+                        <th class="col-no-cell sortable" data-sort="no" style="width:40px;">NO</th>
+                        <th class="col-nama-cell sortable" data-sort="nama" style="min-width:180px;">NAMA LENGKAP <span class="sort-icon">↕</span></th>
+                        <th class="col-jk sortable" data-sort="jk" style="width:50px;">L/P <span class="sort-icon">↕</span></th>
+                        <th class="col-klub sortable" data-sort="klub" style="min-width:150px;">ASAL SEKOLAH / KLUB <span class="sort-icon">↕</span></th>
+                        <th class="col-yob-cell col-yob sortable" data-sort="tahun" style="width:80px;">THN LAHIR <span class="sort-icon">↕</span></th>
+                        <th class="col-ag" style="width:85px;">GROUP</th>
+                        <th class="col-seed" style="width:90px;">SEED TIME</th>
+                        <th class="col-event sortable" data-sort="kbgb25" style="width:60px;">KB GB 25M <span class="sort-icon">↕</span></th>
+                        <th class="col-event sortable" data-sort="kbgd25" style="width:60px;">KB GD 25M <span class="sort-icon">↕</span></th>
+                        <th class="col-event sortable" data-sort="fins25" style="width:60px;">FINS 25M <span class="sort-icon">↕</span></th>
+                        <th class="col-event sortable" data-sort="gb25" style="width:55px;">GB 25M <span class="sort-icon">↕</span></th>
+                        <th class="col-event sortable" data-sort="gb50" style="width:55px;">GB 50M <span class="sort-icon">↕</span></th>
+                        <th class="col-event sortable" data-sort="gb100" style="width:60px;">GB 100M <span class="sort-icon">↕</span></th>
+                        <th class="col-event sortable" data-sort="gd25" style="width:55px;">GD 25M <span class="sort-icon">↕</span></th>
+                        <th class="col-event sortable" data-sort="gd50" style="width:55px;">GD 50M <span class="sort-icon">↕</span></th>
+                        <th class="col-event sortable" data-sort="gd100" style="width:60px;">GD 100M <span class="sort-icon">↕</span></th>
+                        <th class="col-event sortable" data-sort="gpg25" style="width:65px;">GPG 25M <span class="sort-icon">↕</span></th>
+                        <th class="col-event sortable" data-sort="gpg50" style="width:65px;">GPG 50M <span class="sort-icon">↕</span></th>
+                        <th class="col-event sortable" data-sort="gpg100" style="width:70px;">GPG 100M <span class="sort-icon">↕</span></th>
+                        <th class="col-event sortable" data-sort="gkp25" style="width:65px;">GKP 25M <span class="sort-icon">↕</span></th>
+                        <th class="col-event sortable" data-sort="gkp50" style="width:65px;">GKP 50M <span class="sort-icon">↕</span></th>
+                        <th class="col-event sortable" data-sort="gkp100" style="width:70px;">GKP 100M <span class="sort-icon">↕</span></th>
+                        <th class="col-event sortable" data-sort="im100" style="width:60px;">IM 100M <span class="sort-icon">↕</span></th>
+                        <th class="col-event sortable" data-sort="im200" style="width:60px;">IM 200M <span class="sort-icon">↕</span></th>
+                        <th class="col-biaya sortable" data-sort="biaya" style="width:85px;">BIAYA <span class="sort-icon">↕</span></th>
+                        <th class="col-ket sortable" data-sort="ket" style="min-width:100px;">KETERANGAN <span class="sort-icon">↕</span></th>
+                        <th class="col-pelatih sortable" data-sort="pelatih" style="min-width:150px;">NAMA PELATIH <span class="sort-icon">↕</span></th>
+                        <th class="col-nopelatih sortable" data-sort="nopelatih" style="min-width:120px;">NO PELATIH <span class="sort-icon">↕</span></th>
+                        <th class="col-aksi no-print" style="width:50px;"></th>
+                    </tr>
+                    <tr class="filter-row no-print">
+                        <th></th>
+                        <th><input type="text" data-filter="no" placeholder="Cari..." oninput="handleFilter(this)"></th>
+                        <th><input type="text" data-filter="nama" placeholder="Nama..." oninput="handleFilter(this)"></th>
+                        <th><input type="text" data-filter="jk" placeholder="L/P" oninput="handleFilter(this)"></th>
+                        <th><input type="text" data-filter="klub" placeholder="Klub..." oninput="handleFilter(this)"></th>
+                        <th><input type="text" data-filter="tahun" placeholder="Thn" oninput="handleFilter(this)"></th>
+                        <th></th><th></th>
+                        <th><input type="text" data-filter="kbgb25" placeholder="V" oninput="handleFilter(this)"></th>
+                        <th><input type="text" data-filter="kbgd25" placeholder="V" oninput="handleFilter(this)"></th>
+                        <th><input type="text" data-filter="fins25" placeholder="V" oninput="handleFilter(this)"></th>
+                        <th><input type="text" data-filter="gb25" placeholder="V" oninput="handleFilter(this)"></th>
+                        <th><input type="text" data-filter="gb50" placeholder="V" oninput="handleFilter(this)"></th>
+                        <th><input type="text" data-filter="gb100" placeholder="V" oninput="handleFilter(this)"></th>
+                        <th><input type="text" data-filter="gd25" placeholder="V" oninput="handleFilter(this)"></th>
+                        <th><input type="text" data-filter="gd50" placeholder="V" oninput="handleFilter(this)"></th>
+                        <th><input type="text" data-filter="gd100" placeholder="V" oninput="handleFilter(this)"></th>
+                        <th><input type="text" data-filter="gpg25" placeholder="V" oninput="handleFilter(this)"></th>
+                        <th><input type="text" data-filter="gpg50" placeholder="V" oninput="handleFilter(this)"></th>
+                        <th><input type="text" data-filter="gpg100" placeholder="V" oninput="handleFilter(this)"></th>
+                        <th><input type="text" data-filter="gkp25" placeholder="V" oninput="handleFilter(this)"></th>
+                        <th><input type="text" data-filter="gkp50" placeholder="V" oninput="handleFilter(this)"></th>
+                        <th><input type="text" data-filter="gkp100" placeholder="V" oninput="handleFilter(this)"></th>
+                        <th><input type="text" data-filter="im100" placeholder="V" oninput="handleFilter(this)"></th>
+                        <th><input type="text" data-filter="im200" placeholder="V" oninput="handleFilter(this)"></th>
+                        <th><input type="text" data-filter="biaya" placeholder="Cari..." oninput="handleFilter(this)"></th>
+                        <th><input type="text" data-filter="ket" placeholder="Ket..." oninput="handleFilter(this)"></th>
+                        <th><input type="text" data-filter="pelatih" placeholder="Pelatih..." oninput="handleFilter(this)"></th>
+                        <th><input type="text" data-filter="nopelatih" placeholder="No..." oninput="handleFilter(this)"></th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody id="tbody"></tbody>
+                <tfoot id="tbodyFoot"></tfoot>
+            </table>
+        </div>
+    </div>
+    <div class="form-note-box" id="formNoteBox">
+        <div class="form-note-title">📌 NOTE</div>
+        <div class="form-note-text" id="formNoteText"></div>
+    </div>
+</div>
+
+<!-- ==================== VIEW 2: TIMER OPERATOR ==================== -->
+<div class="view" id="view-timer">
+    <div class="timer-container">
+        <div class="timer-panel">
+            <div class="timer-selector">
+                <select id="timerSelectEvent" onchange="loadTimerHeat()">
+                    <option value="">-- Pilih Nomor Event --</option>
+                </select>
+                <select id="timerSelectHeat" onchange="renderLaneCards()">
+                    <option value="">-- Pilih Heat --</option>
+                </select>
+            </div>
+            <div class="timer-display" id="timerDisplay">00:00.000</div>
+            <div class="timer-controls">
+                <button type="button" class="t-start" id="btnTimerStart" onclick="startTimer()">▶ START</button>
+                <button type="button" class="t-stop" id="btnTimerStop" onclick="stopTimer()" disabled>⏹ STOP</button>
+                <button type="button" class="t-reset" onclick="resetTimer()">🔄 RESET</button>
+            </div>
+            <div class="lane-grid" id="laneGrid"></div>
+        </div>
+        <div class="timer-splits">
+            <h3>📋 Riwayat Waktu (Heat Ini)</h3>
+            <div class="split-log" id="splitLog">
+                <div style="color:#64748b; justify-content:center; font-style:italic;">Belum ada catatan waktu.</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== VIEW 3: BUKU ACARA ==================== -->
+<div class="view" id="view-bukuacara">
+    <div class="top-actions no-print" style="gap:10px;">
+        <div class="action-buttons">
+            <button type="button" class="btn btn-warning" onclick="openEventConfigModal()">⚙️ Atur Event</button>
+            <button type="button" class="btn btn-primary" onclick="renderBukuAcara()">🔄 Refresh</button>
+            <button type="button" class="btn btn-print" onclick="printBukuAcaraWithTitle()">🖨️ Print</button>
+        </div>
+        <div class="action-buttons" style="margin-left:auto; gap:6px;">
+            <button type="button" class="btn btn-heat-imp" onclick="document.getElementById('importHeatFile').click()">📤 Import Heat</button>
+            <input type="file" id="importHeatFile" accept=".xlsx,.xls,.csv" style="display:none;">
+            <button type="button" class="btn btn-heat-exp" onclick="exportHeatSheetExcel()">📊 Export Heat</button>
+            <button type="button" class="btn btn-danger btn-sm-clear" onclick="clearAllResults()">🗑️ Hapus Hasil</button>
+        </div>
+    </div>
+    <div class="top-actions no-print" style="border-top:none; padding-top:0; gap:8px; flex-wrap:wrap;">
+        <div class="box-item group">
+            <label>GROUP :</label>
+            <select id="filterGroup" onchange="renderBukuAcara()">
+                <option value="ALL">SEMUA GROUP</option>
+                <option value="GROUP 6B">GROUP 6+ (≤5 th)</option>
+                <option value="GROUP 6A">GROUP 6 (6-7 th)</option>
+                <option value="GROUP 5">GROUP 5 (8-9 th)</option>
+                <option value="GROUP 4">GROUP 4 (10-11 th)</option>
+                <option value="GROUP 3">GROUP 3 (12-13 th)</option>
+                <option value="GROUP 2">GROUP 2 (14-15 th)</option>
+                <option value="GROUP 1">GROUP 1 (16-19 th)</option>
+                <option value="SENIOR">SENIOR (>19 th)</option>
+            </select>
+        </div>
+        <div class="box-item event">
+            <label>HEAT :</label>
+            <select id="filterHeat" onchange="renderBukuAcara()">
+                <option value="ALL">SEMUA HEAT</option>
+                <option value="1">HEAT 1</option><option value="2">HEAT 2</option><option value="3">HEAT 3</option>
+                <option value="4">HEAT 4</option><option value="5">HEAT 5</option><option value="6">HEAT 6</option>
+                <option value="7">HEAT 7</option><option value="8">HEAT 8</option>
+            </select>
+        </div>
+        <div class="box-item gender">
+            <label>L/P :</label>
+            <select id="filterGenderBuku" onchange="renderBukuAcara()">
+                <option value="ALL">SEMUA</option><option value="L">PUTRA</option><option value="P">PUTRI</option>
+            </select>
+        </div>
+        <div class="box-item lanes">
+            <label>LINTASAN :</label>
+            <input type="number" id="inpLanes" value="8" min="1" max="10" onchange="renderBukuAcara(); saveData()">
+        </div>
+        <div class="box-item jam">
+            <label style="color:#0369a1;">⏱️ JAM MULAI :</label>
+            <input type="time" id="inpJamMulai" value="08:00" onchange="renderBukuAcara(); saveData()">
+        </div>
+        <div class="box-item" style="background:#f8fafc; border-color:#cbd5e1;">
+            <label>Sembunyikan saat Print:</label>
+            <label style="cursor:pointer; font-size:11px;"><input type="checkbox" id="chkHideYob" onchange="renderBukuAcara()"> YoB</label>
+            <label style="cursor:pointer; font-size:11px;"><input type="checkbox" id="chkHideTeam" onchange="renderBukuAcara()"> Team</label>
+            <label style="cursor:pointer; font-size:11px;"><input type="checkbox" id="chkHideSeed" onchange="renderBukuAcara()"> Seed</label>
+            <label style="cursor:pointer; font-size:11px;"><input type="checkbox" id="chkHideStatus" onchange="renderBukuAcara()"> KET</label>
+        </div>
+        <div class="box-item" style="background:#f0f9ff; border-color:#7dd3fc;">
+            <label style="color:#0369a1;">Tampilkan Header Heat :</label>
+            <label style="cursor:pointer; font-size:11px; font-weight:800; color:#0369a1;"><input type="checkbox" id="chkShowJamHeat" onchange="renderBukuAcara()" checked> ⏱️ Jam</label>
+        </div>
+    </div>
+
+    <!-- PANEL RINGKASAN JADWAL (ATAS, SCREEN ONLY) -->
+    <div class="estimasi-panel no-print" id="estimasiPanel">
+        <div class="estimasi-panel-inner">
+            <div class="estimasi-title">📊 RINGKASAN JADWAL :</div>
+            
+            <div class="estimasi-item durasi">
+                <span class="lbl">Durasi 25M:</span>
+                <input type="number" id="inpDurasiGlobal" min="1" value="3" onchange="renderBukuAcara(); saveData()" class="estimasi-input-global">
+                <span class="lbl">Mnt</span>
+            </div>
+            
+            <div class="estimasi-item">
+                <span class="lbl">Total Heat:</span>
+                <span class="val" id="infoTotalHeat">0</span>
+            </div>
+            
+            <div class="estimasi-item durasi">
+                <span class="lbl">Total Durasi:</span>
+                <span class="val" id="infoDurasi">0 menit</span>
+            </div>
+            
+            <div class="estimasi-item green">
+                <span class="lbl">Jam Mulai:</span>
+                <span class="val" id="infoJamMulai">08.00</span>
+            </div>
+            
+            <div class="estimasi-item green">
+                <span class="lbl">Estimasi Selesai:</span>
+                <span class="val" id="infoJamSelesai">-</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="buku-acara-container" id="bukuAcaraContainer">
+        <div class="print-header">
+            <h1 id="printTitleBukuAcara">SWIMAPP</h1>
+            <h2>BUKU ACARA / HEAT SHEET</h2>
+        </div>
+        <div style="text-align:center; padding:50px; color:#94a3b8;">Klik "Refresh" untuk menampilkan Buku Acara.</div>
+    </div>
+</div>
+
+<!-- ==================== VIEW 4: RESULT ==================== -->
+<div class="view" id="view-result">
+    <div class="top-actions no-print" style="gap:10px;">
+        <div class="action-buttons">
+            <button type="button" class="btn btn-primary" onclick="renderResult()">🔄 Refresh Result</button>
+            <button type="button" class="btn btn-print" onclick="printResultWithTitle()">🖨️ Print Result</button>
+        </div>
+        <div class="action-buttons" style="margin-left:auto; gap:6px;">
+            <button type="button" class="btn btn-success" style="background:#0f766e;" onclick="exportResultExcel()">📊 Export Result</button>
+        </div>
+        <div class="box-item event">
+            <label>FILTER EVENT :</label>
+            <select id="resFilterEvent" onchange="renderResult()"></select>
+        </div>
+        <div class="box-item group">
+            <label>FILTER GROUP :</label>
+            <select id="resFilterGroup" onchange="renderResult()">
+                <option value="ALL">SEMUA GROUP</option>
+                <option value="GROUP 6B">GROUP 6+</option><option value="GROUP 6A">GROUP 6</option>
+                <option value="GROUP 5">GROUP 5</option><option value="GROUP 4">GROUP 4</option>
+                <option value="GROUP 3">GROUP 3</option><option value="GROUP 2">GROUP 2</option>
+                <option value="GROUP 1">GROUP 1</option><option value="SENIOR">SENIOR</option>
+            </select>
+        </div>
+        <div class="box-item gender">
+            <label>FILTER L/P :</label>
+            <select id="resFilterGender" onchange="renderResult()">
+                <option value="ALL">SEMUA</option><option value="L">PUTRA</option><option value="P">PUTRI</option>
+            </select>
+        </div>
+    </div>
+    <div class="top-actions no-print" style="border-top:none; padding-top:0; gap:8px; flex-wrap:wrap;">
+        <div class="box-item" style="background:#f8fafc; border-color:#cbd5e1;">
+            <label>Sembunyikan saat Print:</label>
+            <label style="cursor:pointer; font-size:11px;"><input type="checkbox" id="resChkHideYob" onchange="renderResult()"> YoB</label>
+            <label style="cursor:pointer; font-size:11px;"><input type="checkbox" id="resChkHideAG" onchange="renderResult()"> Group</label>
+            <label style="cursor:pointer; font-size:11px;"><input type="checkbox" id="resChkHideSeed" onchange="renderResult()"> Seed</label>
+            <label style="cursor:pointer; font-size:11px;"><input type="checkbox" id="resChkHideKlub" onchange="renderResult()"> Klub</label>
+        </div>
+    </div>
+    <div class="top-actions no-print" style="padding:10px 16px; gap:10px; border-top:none;">
+        <div class="box-item" style="flex:1; background:#f8fafc;">
+            <label style="white-space:nowrap;">TITIMANGSA :</label>
+            <input type="text" id="inpTitimangsa" placeholder="Contoh: Pandeglang, 31 Oktober 2026" style="width:100%; text-align:left; border:none; background:transparent; font-weight:normal;" oninput="saveResultMeta()">
+        </div>
+        <div class="box-item" style="flex:1; background:#f8fafc;">
+            <label style="white-space:nowrap;">REFEREE :</label>
+            <input type="text" id="inpReferee" placeholder="Nama Lengkap Referee..." style="width:100%; text-align:left; border:none; background:transparent; font-weight:normal;" oninput="saveResultMeta()">
+        </div>
+    </div>
+    <div class="result-container" id="resultContainer">
+        <div style="text-align:center; padding:50px; color:#94a3b8;">Klik "Refresh Result" untuk menampilkan data.</div>
+    </div>
+</div>
+
+<!-- ==================== VIEW 5: SERTIFIKAT ==================== -->
+<div class="view" id="view-sertifikat">
+    <div class="sertifikat-toolbar no-print">
+        <div class="search-box">
+            <label style="font-size:11px; font-weight:900; color:#475569; white-space:nowrap;">🔍 CARI NAMA :</label>
+            <input type="text" id="sertSearchNama" placeholder="Ketik nama atlet..." oninput="onSertSearchChange()">
+        </div>
+        <div class="action-buttons" style="gap:6px; flex-wrap:wrap;">
+            <label style="font-size:11px; font-weight:900; color:#475569; white-space:nowrap;">MODE :</label>
+            <select id="sertMode" onchange="onSertModeChange()" style="padding:8px 12px; border:2px solid #cbd5e1; border-radius:8px; font-size:12px; font-weight:800; font-family:inherit; color:#0f172a; background:#fff; cursor:pointer;">
+                <option value="search">🔍 Cari Nama (1 Atlet)</option>
+                <option value="all">📋 Semua Peserta</option>
+                <option value="filtered">🎯 Filter Group/L/P</option>
+            </select>
+            <select id="sertFilterGroup" onchange="onSertModeChange()" style="padding:8px 12px; border:2px solid #cbd5e1; border-radius:8px; font-size:12px; font-weight:800; font-family:inherit; color:#0f172a; background:#fff; cursor:pointer;">
+                <option value="ALL">Semua Group</option>
+                <option value="GROUP 6B">GROUP 6+</option><option value="GROUP 6A">GROUP 6</option>
+                <option value="GROUP 5">GROUP 5</option><option value="GROUP 4">GROUP 4</option>
+                <option value="GROUP 3">GROUP 3</option><option value="GROUP 2">GROUP 2</option>
+                <option value="GROUP 1">GROUP 1</option><option value="SENIOR">SENIOR</option>
+            </select>
+            <select id="sertFilterGender" onchange="onSertModeChange()" style="padding:8px 12px; border:2px solid #cbd5e1; border-radius:8px; font-size:12px; font-weight:800; font-family:inherit; color:#0f172a; background:#fff; cursor:pointer;">
+                <option value="ALL">Semua L/P</option><option value="L">Putra</option><option value="P">Putri</option>
+            </select>
+        </div>
+        <div class="action-buttons" style="gap:6px;">
+            <button type="button" class="btn btn-primary" onclick="renderSertifikat()">🔄 Refresh</button>
+            <button type="button" class="btn btn-print" onclick="window.print()">🖨️ Print Sertifikat</button>
+        </div>
+    </div>
+    <div class="sertifikat-area" id="sertifikatContainer">
+        <div class="sert-empty">Pilih mode di atas untuk menampilkan sertifikat.</div>
+    </div>
+</div>
+
+<!-- ==================== VIEW 6: PERENANG TERBAIK (MVP) ==================== -->
+<div class="view" id="view-bestswimmer">
+    <div class="top-actions no-print" style="gap:10px;">
+        <div class="action-buttons">
+            <button type="button" class="btn btn-mvp" onclick="renderBestSwimmer()">🏆 Hitung Ulang MVP</button>
+            <button type="button" class="btn btn-print" onclick="window.print()">🖨️ Print MVP</button>
+        </div>
+        <div class="action-buttons" style="margin-left:auto; gap:6px;">
+            <button type="button" class="btn btn-success" style="background:#0f766e;" onclick="exportBestSwimmerExcel()">📊 Export MVP</button>
+        </div>
+        <div class="box-item group">
+            <label>FILTER GROUP :</label>
+            <select id="bsFilterGroup" onchange="renderBestSwimmer()">
+                <option value="ALL">SEMUA GROUP</option>
+                <option value="GROUP 6B">GROUP 6+</option><option value="GROUP 6A">GROUP 6</option>
+                <option value="GROUP 5">GROUP 5</option><option value="GROUP 4">GROUP 4</option>
+                <option value="GROUP 3">GROUP 3</option><option value="GROUP 2">GROUP 2</option>
+                <option value="GROUP 1">GROUP 1</option><option value="SENIOR">SENIOR</option>
+            </select>
+        </div>
+        <div class="box-item gender">
+            <label>FILTER L/P :</label>
+            <select id="bsFilterGender" onchange="renderBestSwimmer()">
+                <option value="ALL">SEMUA</option><option value="L">PUTRA</option><option value="P">PUTRI</option>
+            </select>
+        </div>
+        <div class="box-item" style="background:#f3f4f6; border-color:#9ca3af;">
+            <label>SKEMA POIN :</label>
+            <select id="bsPointScheme" onchange="renderBestSwimmer()" style="font-weight:900;">
+                <option value="5-3-2-1">5-3-2-1 (Rekreasi)</option>
+                <option value="7-5-4-3-2-1">7-5-4-3-2-1 (Resmi)</option>
+                <option value="10-8-6-5-4-3-2-1">10-8-6-5-4-3-2-1 (FINA)</option>
+            </select>
+        </div>
+    </div>
+    <div class="top-actions no-print" style="border-top:none; padding-top:0; gap:8px; flex-wrap:wrap;">
+        <div class="box-item" style="background:#f3f4f6; border-color:#d1d5db;">
+            <label style="font-size:11px; font-weight:800; color:#111827;">💡 MVP dihitung per GROUP. Tie-breaker: jumlah Juara 1 → rata-rata waktu. Status DQ/DNS/DNF tidak dihitung.</label>
+        </div>
+    </div>
+    <div class="result-container" id="bestSwimmerContainer" style="max-width:1100px;">
+        <div style="text-align:center; padding:50px; color:#94a3b8;">Klik "Hitung Ulang MVP" untuk menampilkan Perenang Terbaik.</div>
+    </div>
+</div>
+
+<!-- ==================== MODAL CONFIG EVENT ==================== -->
+<div class="modal-overlay" id="eventConfigModal">
+    <div class="modal-card">
+        <div class="modal-head">
+            <h2>⚙️ Pengaturan Event Buku Acara</h2>
+            <button type="button" class="modal-close" onclick="closeEventConfigModal()">✕</button>
+        </div>
+        <div class="modal-body">
+            <div class="config-row" style="background:#e0f2fe; border-color:#7dd3fc; margin-bottom:15px; position:sticky; top:0; z-index:10; box-shadow:0 4px 6px -1px rgba(0,0,0,0.1);">
+                <div class="row-top">
+                    <label style="font-weight:900; font-size:12px; color:#0369a1; white-space:nowrap;">MULAI DARI NOMOR:</label>
+                    <input type="number" id="inpStartEventNum" value="101" style="font-weight:900; text-align:center; border-color:#7dd3fc; color:#0369a1; flex:1;">
+                    <button type="button" class="btn btn-primary" style="padding:8px 12px; font-size:12px;" onclick="regenerateAllEvents()">Terapkan</button>
+                </div>
+                <div style="font-size:11px; color:#0284c7; font-weight:800; margin-top:4px;">* Angka otomatis: Putra = Ganjil, Putri = Genap.</div>
+            </div>
+            <div id="eventConfigList"></div>
+            <button type="button" class="btn btn-success" style="width:100%; margin-top:10px;" onclick="addEventConfig()">➕ Tambah Event Baru</button>
+        </div>
+        <div class="modal-actions">
+            <button type="button" class="cancel" onclick="closeEventConfigModal()">Batal</button>
+            <button type="button" class="save" onclick="saveEventConfig()">💾 Simpan & Terapkan</button>
+        </div>
+    </div>
+</div>
+<script src="js/01-config.js"></script>
+<script src="js/02-helpers.js"></script>
+<script src="js/03-auth.js"></script>
+<script src="js/04-club.js"></script>
+<script src="js/05-data.js"></script>
+<script src="js/06-form-a3.js"></script>
+<script src="js/07-acara-result.js"></script>
+<script src="js/08-sertifikat-mvp.js"></script>
+<script src="js/09-timer.js"></script>
+<script src="js/10-event-config.js"></script>
+<script src="js/11-print-export-import.js"></script>
+<script src="js/12-init.js"></script>
+<div class="ui-dialog" id="uiDialog" role="dialog" aria-modal="true">
+    <div class="ui-dialog-box">
+        <div class="ui-dialog-msg" id="uiDialogMsg"></div>
+        <div class="ui-dialog-btns" id="uiDialogBtns"></div>
+    </div>
+</div>
+</body>
+</html>
