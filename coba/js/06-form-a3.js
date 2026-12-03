@@ -29,8 +29,13 @@
         const elNomor = document.getElementById('inpTotalNomor');
         if (elTotal) elTotal.value = formatRupiah(totalHarga);
         if (elNomor) elNomor.value = totalNomor + ' Nomor';
+        
+        // ====================================================
+        // STEP 3: UBAH LABEL HARGA PESERTA MENJADI "SESUAI PAKET"
+        // ====================================================
         const hp = document.getElementById('hargaPesertaView');
-        if (hp) hp.textContent = formatRupiah(globalHarga);
+        if (hp) hp.textContent = "Sesuai Paket"; 
+        // ====================================================
     }
 
     // ============================================================
