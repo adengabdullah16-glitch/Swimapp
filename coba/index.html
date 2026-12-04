@@ -237,6 +237,17 @@
             </div>
             <div class="box-item total-nomor"><label>TOTAL NOMOR :</label><input type="text" id="inpTotalNomor" value="0" readonly></div>
             <div class="box-item total"><label>JUMLAH TOTAL :</label><input type="text" id="inpTotal" value="Rp 0" readonly></div>
+            <!-- KOTAK TARIF: isi diketik admin (tombol "Ubah"), disimpan di tabel terpisah tarif_info -> js/04c-tarif.js.
+                 Isi di bawah hanya tampilan awal/cadangan sebelum data dimuat. Tidak terhubung ke perhitungan biaya. -->
+            <div class="tarif-box" id="tarifBox">
+                <div class="tarif-list">
+                    <div class="tarif-title">💰 TARIF PENDAFTARAN</div>
+                    <div class="tarif-row"><span>1 Nomor</span><b>Rp 100.000</b></div>
+                    <div class="tarif-row"><span>2 Nomor</span><b>Rp 150.000</b></div>
+                    <div class="tarif-row"><span>3 Nomor</span><b>Rp 225.000</b></div>
+                </div>
+                <div class="tarif-note">Penambahan nomor mengikuti kelipatan berikutnya</div>
+            </div>
         </div>
     </div>
 
@@ -627,6 +638,7 @@
 <script src="js/03-auth.js"></script>
 <script src="js/04-club.js"></script>
 <script src="js/04b-staff.js"></script>
+<script src="js/04c-tarif.js"></script>
 <script src="js/05-data.js"></script>
 <script src="js/06-form-a3.js"></script>
 <script src="js/07-acara-result.js"></script>
