@@ -406,3 +406,18 @@
         table.bs-table td { border:1px solid #000 !important; }
         table.bs-table tr.rank-1 td { background:#e5e7eb !important; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
     }
+
+/* ===== Kelola Admin (staff) ===== */
+.staff-form { display:grid; grid-template-columns:1fr 1fr; gap:12px 14px; }
+.staff-field { display:flex; flex-direction:column; gap:6px; min-width:0; }
+.staff-field-wide { grid-column:1 / -1; }
+.staff-field label { font-size:11px; font-weight:800; color:#475569; }
+.staff-field input[type=text], .staff-field select { padding:11px 12px; border:2px solid #cbd5e1; border-radius:10px; font-size:14px; font-weight:700; color:#0f172a; background:#fff; width:100%; box-sizing:border-box; }
+.staff-field input:focus, .staff-field select:focus { outline:none; border-color:#0284c7; box-shadow:0 0 0 3px rgba(2,132,199,.15); }
+.staff-cred { background:#ecfdf5; border:2px solid #34d399; border-radius:12px; padding:12px 14px; margin:0 0 14px; }
+.staff-cred-title { font-weight:900; color:#047857; margin-bottom:8px; }
+.staff-cred-row { display:flex; gap:10px; align-items:baseline; font-size:14px; margin:3px 0; }
+.staff-cred-row span { width:70px; font-size:11px; font-weight:800; color:#475569; }
+.staff-cred-row b { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:15px; color:#0f172a; word-break:break-all; user-select:all; }
+.staff-cred-warn { font-size:11px; color:#b45309; font-weight:700; margin-top:8px; }
+@media (max-width:640px) { .staff-form { grid-template-columns:1fr; } }
