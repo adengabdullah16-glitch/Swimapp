@@ -161,9 +161,26 @@
     ];
     const TABS_CLUB = [{ id: 'form', label: '📝 PENDAFTARAN ATLET' }];
 
+    // ----- Staff: ADMIN PENDAFTAR & ADMIN CETAK (diatur super admin di Dashboard > Kelola Admin) -----
+    // pendaftar = hanya Form A3 (boleh menulis data atlet); cetak = tab cetak terpilih (hanya baca).
+    const STAFF_TAB_POOL = { pendaftar: ['form'], cetak: ['bukuacara', 'result', 'sertifikat', 'bestswimmer'] };
+    const STAFF_CETAK_DEFAULT = ['result', 'sertifikat', 'bestswimmer'];
+    function staffTabsFor(level, tabAkses) {
+        const pool = STAFF_TAB_POOL[level];
+        if (!pool) return [];
+        if (level === 'pendaftar') return pool.slice();
+        const picked = Array.isArray(tabAkses) ? pool.filter(t => tabAkses.includes(t)) : [];
+        return picked.length ? picked : STAFF_CETAK_DEFAULT.slice();
+    }
+    function currentTabs() {
+        if (currentUser?.role === 'admin') return TABS_ADMIN;
+        if (currentUser?.role === 'staff') return TABS_ADMIN.filter(t => (currentUser.tabs || []).includes(t.id));
+        return TABS_CLUB;
+    }
+
     function buildTabs() {
         const container = document.getElementById('sheetTabs');
-        const tabs = currentUser?.role === 'admin' ? TABS_ADMIN : TABS_CLUB;
+        const tabs = currentTabs();
         container.innerHTML = tabs.map((t, i) => `<button type="button" class="sheet-tab${i === 0 ? ' active' : ''}" data-sheet="${t.id}">${t.label}</button>`).join('');
         container.querySelectorAll('.sheet-tab').forEach(tab => {
             tab.addEventListener('click', function() {
@@ -188,7 +205,7 @@
         else if (sheetId === 'sertifikat') renderSertifikat();
         else if (sheetId === 'bestswimmer') renderBestSwimmer();
         else if (sheetId === 'form') renderTable();
-        else if (sheetId === 'dashboard') { renderClubAccounts(); renderMatrixDashboard(); }
+        else if (sheetId === 'dashboard') { renderClubAccounts(); renderMatrixDashboard(); if (typeof renderStaffAccounts === 'function') renderStaffAccounts(); }
     }
 
     function applyRoleUI() {
@@ -198,14 +215,18 @@
             roleBadge.textContent = '👑 ADMIN';
             roleBadge.style.background = 'rgba(251,191,36,.3)';
             roleBadge.style.borderColor = '#fbbf24';
+        } else if (currentUser?.role === 'staff') {
+            roleBadge.textContent = (currentUser.level === 'cetak' ? '🖨️ ADMIN CETAK' : '📝 ADMIN PENDAFTAR');
+            roleBadge.style.background = 'rgba(52,211,153,.3)';
+            roleBadge.style.borderColor = '#34d399';
         } else if (currentUser?.role === 'club') {
             roleBadge.textContent = '🏊 ' + (currentUser.namaClub || 'CLUB').toUpperCase();
             roleBadge.style.background = 'rgba(255,255,255,.25)';
             roleBadge.style.borderColor = 'rgba(255,255,255,.4)';
         }
         if (subEl) subEl.textContent = globalNamaKegiatan;
-        document.body.classList.remove('role-admin','role-club');
-        document.body.classList.add(currentUser?.role === 'admin' ? 'role-admin' : 'role-club');
+        document.body.classList.remove('role-admin','role-club','role-staff');
+        document.body.classList.add(currentUser?.role === 'admin' ? 'role-admin' : (currentUser?.role === 'staff' ? 'role-staff' : 'role-club'));
         document.querySelectorAll('.admin-only').forEach(el => { el.style.display = currentUser?.role === 'admin' ? '' : 'none'; });
         document.querySelectorAll('.peserta-only').forEach(el => { el.style.display = currentUser?.role === 'club' ? '' : 'none'; });
         const btnImport = document.getElementById('btnImportPeserta');
