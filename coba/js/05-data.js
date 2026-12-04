@@ -543,6 +543,7 @@
             hideLoginOverlay();
             applyRoleUI();
             subscribeRealtime();
+            if (typeof initTarifBox === 'function') initTarifBox();
         } catch (e) {
             console.error(e);
             currentUser = null;
