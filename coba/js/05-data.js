@@ -21,6 +21,9 @@
     }
     function idxById(id) { return dataPeserta.findIndex(p => p.id === id); }
     function isAdmin() { return currentUser?.role === 'admin'; }
+    function isStaff() { return currentUser?.role === 'staff'; }
+    function isStaffCetak() { return isStaff() && currentUser.level === 'cetak'; }
+    function canReadHasil() { return isAdmin() || isStaffCetak(); }   // admin cetak melihat hasil, tanpa hak menulis
     function chunks(arr, n) { const out = []; for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n)); return out; }
     function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
     function getLanes() { return Math.min(10, Math.max(1, parseInt(val('inpLanes')) || 8)); }
@@ -112,7 +115,7 @@
     }
     function rebuildSnapshots() {
         snapPeserta = new Map(dataPeserta.map(p => [p.id, pesertaSer(p)]));
-        snapHasil = isAdmin() ? collectHasil() : new Map();
+        snapHasil = canReadHasil() ? collectHasil() : new Map();
         snapKegiatan = isAdmin() ? collectKegiatan() : '';
     }
 
@@ -195,7 +198,7 @@
         const rows = await fetchAll(() => sb.from('peserta').select('*').eq('kegiatan_id', kegiatan.id).order('created_at').order('id'));
         dataPeserta = rows.map(rowToLocal);
 
-        if (isAdmin()) {
+        if (canReadHasil()) {
             const hs = await fetchAll(() => sb.from('hasil')
                 .select('peserta_id,ev_key,waktu_ms,status,ket,peserta!inner(kegiatan_id)')
                 .eq('peserta.kegiatan_id', kegiatan.id).order('peserta_id').order('ev_key'));
@@ -251,7 +254,7 @@
     }
 
     function saveData() {
-        if (!kegiatan || !currentUser) return;
+        if (!kegiatan || !currentUser || isStaffCetak()) return;   // admin cetak: hanya baca, tidak ada yang disimpan
         isDirty = true;
         clearTimeout(syncTimer);
         syncTimer = setTimeout(syncNow, 600);
@@ -280,7 +283,7 @@
 
     async function syncNow() {
         clearTimeout(syncTimer); syncTimer = null;
-        if (!kegiatan || !currentUser) return;
+        if (!kegiatan || !currentUser || isStaffCetak()) return;
         if (syncing) { syncAgain = true; return; }
         syncing = true;
         let failed = null;
@@ -418,7 +421,7 @@
             .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'peserta', filter: flt }, onPesertaChange)
             .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'peserta', filter: flt }, onPesertaChange)
             .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'peserta' }, onPesertaChange);
-        if (isAdmin()) rtChannel = rtChannel.on('postgres_changes', { event: '*', schema: 'public', table: 'hasil' }, onHasilChange);
+        if (canReadHasil()) rtChannel = rtChannel.on('postgres_changes', { event: '*', schema: 'public', table: 'hasil' }, onHasilChange);
         rtChannel.subscribe();
     }
 
@@ -494,13 +497,34 @@
     document.addEventListener('focusout', () => { if (rerenderPending) setTimeout(doRerender, 80); });
 
     // ---------- SETELAH LOGIN ----------
+    // Baris staff (admin pendaftar / cetak). Kalau tabel admin_staff belum dibuat -> dianggap bukan staff,
+    // jadi login admin & club tidak terpengaruh.
+    async function fetchStaffRow(uid) {
+        const { data, error } = await sb.from('admin_staff').select('*').eq('user_id', uid).maybeSingle();
+        if (error) {
+            if (error.code === 'PGRST205' || error.code === '42P01' || error.status === 404 || /admin_staff/i.test(error.message || '')) return null;
+            throw error;
+        }
+        return data;
+    }
     async function bootAfterLogin(user) {
         if (!user) return;
         setBootStatus('⏳ Memuat data dari server...');
         try {
             const { data: adm, error: eA } = await sb.from('admins').select('user_id').eq('user_id', user.id).maybeSingle();
             if (eA) throw eA;
-            if (adm) {
+            const stf = adm ? null : await fetchStaffRow(user.id);
+            if (stf) {
+                const tabs = staffTabsFor(stf.level, stf.tab_akses);
+                if (!stf.aktif || !tabs.length) {
+                    await sb.auth.signOut();
+                    currentUser = null;
+                    showLoginOverlay();
+                    showLoginError(!stf.aktif ? '❌ Akun ini dinonaktifkan oleh super admin.' : '❌ Akun ini belum diberi akses tab. Hubungi super admin.');
+                    return;
+                }
+                currentUser = { role: 'staff', level: stf.level, tabs, nama: stf.nama || '', id: user.id, email: user.email };
+            } else if (adm) {
                 currentUser = { role: 'admin', id: user.id, email: user.email };
             } else {
                 const { data: c, error: eC } = await sb.from('club').select('*').eq('id', user.id).maybeSingle();
