@@ -6,7 +6,7 @@
 <title>Swimapp - Sistem Lomba Renang</title>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=20261208b">
 </head>
 <body>
 <!-- ==================== LOGIN OVERLAY (PESERTA / CLUB) ==================== -->
@@ -337,6 +337,67 @@
 </div>
 
 <!-- ==================== VIEW 2: TIMER OPERATOR ==================== -->
+<div class="view" id="view-startinglist">
+    <div class="top-actions no-print" style="gap:10px;">
+        <div class="action-buttons">
+            <button type="button" class="btn btn-print" onclick="printStartinglist()">🖨️ Print Startinglist</button>
+            <button type="button" class="btn btn-outline" onclick="resetStartinglistFilter()">♻️ Reset Filter</button>
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+            <div class="box-item group"><label>GROUP :</label><div id="slFilterGroup" data-gf-change="renderStartinglist"></div></div>
+            <div class="box-item"><label>EVENT :</label><select id="slFilterEvent" onchange="renderStartinglist()"><option value="ALL">SEMUA</option></select></div>
+            <div class="box-item"><label>L/P :</label>
+                <select id="slFilterGender" onchange="renderStartinglist()"><option value="ALL">SEMUA</option><option value="L">PUTRA</option><option value="P">PUTRI</option></select>
+            </div>
+            <div class="box-item"><label>URUT :</label>
+                <select id="slOrder" onchange="slSortCol=null; renderStartinglist()"><option value="atlet">PER ATLET</option><option value="event">PER EVENT</option></select>
+            </div>
+            <div class="box-item"><label>KERTAS :</label>
+                <select id="slOrient"><option value="portrait">A4 POTRET</option><option value="landscape">A4 LANSKAP</option></select>
+            </div>
+        </div>
+    </div>
+
+    <div class="startinglist-area">
+        <div class="sl-page">
+            <div class="sl-head">
+                <div class="sl-logo" id="slLogoKiri"></div>
+                <div class="sl-title"><h1>STARTINGLIST</h1><h2 id="slNamaKegiatan"></h2></div>
+                <div class="sl-logo" id="slLogoKanan"></div>
+            </div>
+            <input type="file" id="slFileKiri" accept="image/*" hidden onchange="slLogoSelected('kiri', this)">
+            <input type="file" id="slFileKanan" accept="image/*" hidden onchange="slLogoSelected('kanan', this)">
+            <div class="sl-info no-print" id="slInfo"></div>
+            <div class="sl-scroll">
+            <table class="sl-table">
+                <colgroup><col style="width:8%"><col style="width:24%"><col style="width:10%"><col style="width:10%"><col style="width:19%"><col style="width:22%"><col style="width:7%"></colgroup>
+                <thead>
+                    <tr>
+                        <th onclick="slSort('event')">Event<span class="sl-sort" data-for="event"></span></th>
+                        <th onclick="slSort('nama')">NAMA LENGKAP<span class="sl-sort" data-for="nama"></span></th>
+                        <th onclick="slSort('lahir')">Lahir<span class="sl-sort" data-for="lahir"></span></th>
+                        <th onclick="slSort('ku')">KU<span class="sl-sort" data-for="ku"></span></th>
+                        <th onclick="slSort('tim')">Nama Tim<span class="sl-sort" data-for="tim"></span></th>
+                        <th onclick="slSort('nomor')">Nomor Perlombaan<span class="sl-sort" data-for="nomor"></span></th>
+                        <th>Ket</th>
+                    </tr>
+                    <tr class="sl-filter-row no-print">
+                        <th><input type="text" placeholder="Cari..." oninput="slSetFilter('event', this.value)"></th>
+                        <th><input type="text" placeholder="Nama..." oninput="slSetFilter('nama', this.value)"></th>
+                        <th><input type="text" placeholder="Thn" oninput="slSetFilter('lahir', this.value)"></th>
+                        <th><input type="text" placeholder="Group" oninput="slSetFilter('ku', this.value)"></th>
+                        <th><input type="text" placeholder="Tim..." oninput="slSetFilter('tim', this.value)"></th>
+                        <th><input type="text" placeholder="Nomor..." oninput="slSetFilter('nomor', this.value)"></th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody id="slBody"></tbody>
+            </table>
+            </div>
+        </div>
+    </div>
+</div>
+
 <div class="view" id="view-timer">
     <div class="timer-container">
         <div class="timer-panel">
@@ -607,21 +668,22 @@
         </div>
     </div>
 </div>
-<script src="js/01-config.js"></script>
-<script src="js/02-helpers.js"></script>
-<script src="js/02b-group-filter.js"></script>
-<script src="js/03-auth.js"></script>
-<script src="js/04-club.js"></script>
-<script src="js/04b-staff.js"></script>
-<script src="js/04c-tarif.js"></script>
-<script src="js/05-data.js"></script>
-<script src="js/06-form-a3.js"></script>
-<script src="js/07-acara-result.js"></script>
-<script src="js/08-sertifikat-mvp.js"></script>
-<script src="js/09-timer.js"></script>
-<script src="js/10-event-config.js"></script>
-<script src="js/11-print-export-import.js"></script>
-<script src="js/12-init.js"></script>
+<script src="js/01-config.js?v=20261208b"></script>
+<script src="js/02-helpers.js?v=20261208b"></script>
+<script src="js/02b-group-filter.js?v=20261208b"></script>
+<script src="js/03-auth.js?v=20261208b"></script>
+<script src="js/04-club.js?v=20261208b"></script>
+<script src="js/04b-staff.js?v=20261208b"></script>
+<script src="js/04c-tarif.js?v=20261208b"></script>
+<script src="js/05-data.js?v=20261208b"></script>
+<script src="js/06-form-a3.js?v=20261208b"></script>
+<script src="js/07-acara-result.js?v=20261208b"></script>
+<script src="js/07b-startinglist.js?v=20261208b"></script>
+<script src="js/08-sertifikat-mvp.js?v=20261208b"></script>
+<script src="js/09-timer.js?v=20261208b"></script>
+<script src="js/10-event-config.js?v=20261208b"></script>
+<script src="js/11-print-export-import.js?v=20261208b"></script>
+<script src="js/12-init.js?v=20261208b"></script>
 <div class="ui-dialog" id="uiDialog" role="dialog" aria-modal="true">
     <div class="ui-dialog-box">
         <div class="ui-dialog-msg" id="uiDialogMsg"></div>
