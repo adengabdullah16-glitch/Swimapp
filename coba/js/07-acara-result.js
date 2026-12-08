@@ -15,7 +15,7 @@
         printHeaderDiv.innerHTML = `<h1 id="printTitleBukuAcara">${esc(globalNamaKegiatan)}</h1><h2>BUKU ACARA / HEAT SHEET</h2>`;
         fragment.appendChild(printHeaderDiv);
 
-        const selectedGroup = document.getElementById('filterGroup').value.toUpperCase();
+        const selectedGroups = getGroupFilter('filterGroup');
         const selectedHeat = document.getElementById('filterHeat').value;
         const selectedGender = document.getElementById('filterGenderBuku').value;
         const lanesCount = parseInt(document.getElementById('inpLanes').value) || 8;
@@ -81,7 +81,7 @@
                 globalTotalMenit += estimasiMenitPerHeat;
                 globalTotalHeat++;
                 if (!showEvent) return;
-                if (selectedGroup !== 'ALL' && (chunk.__groupLabel || '') !== selectedGroup) return;
+                if (!groupMatch(selectedGroups, chunk.__groupLabel || '')) return;
                 if (selectedHeat !== 'ALL' && parseInt(selectedHeat) !== heatNum) return;
                 hasData = true;
 
@@ -264,7 +264,7 @@
         let htmlContainer = `<div class="result-header-title">RESULT - ${esc(globalNamaKegiatan.toUpperCase())}</div>`;
 
         const fEvent = document.getElementById('resFilterEvent').value;
-        const fGroup = document.getElementById('resFilterGroup').value.toUpperCase();
+        const fGroups = getGroupFilter('resFilterGroup');
         const fGender = document.getElementById('resFilterGender').value;
         const hideYob = document.getElementById('resChkHideYob').checked;
         const hideAG = document.getElementById('resChkHideAG').checked;
@@ -284,7 +284,7 @@
                 if (p[evConfig.evKey] && p.jk === evConfig.jk && (hasTime || hasStatus)) {
                     if (!hasValidTahun(p)) return;
                     const pGroup = getGroupLabel(p);
-                    if (fGroup !== 'ALL' && pGroup !== fGroup) return;
+                    if (!groupMatch(fGroups, pGroup)) return;
                     if (fGender !== 'ALL' && p.jk !== fGender) return;
                     participants.push(p);
                 }
