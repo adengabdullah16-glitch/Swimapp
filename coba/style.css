@@ -215,6 +215,7 @@
     .estimasi-item .val { font-size:14px; font-weight:900; color:#0369a1; }
     .estimasi-item.green .val { color:#166534; }
     .estimasi-item.durasi .val { color:#dc2626; }
+    .estimasi-note { flex:1 1 100%; font-size:11px; font-weight:700; color:#475569; line-height:1.5; }
     .estimasi-input-global { width:50px; text-align:center; padding:4px; border:1.5px solid #cbd5e1; border-radius:6px; font-size:14px; font-weight:900; color:#dc2626; background:#fef2f2; font-family:inherit; }
 
     /* BUKU ACARA (TANPA GARIS) */
