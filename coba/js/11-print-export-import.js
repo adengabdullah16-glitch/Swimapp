@@ -126,7 +126,7 @@
     // ============================================================
     window.printBukuAcaraWithTitle = function() {
         const originalTitle = document.title;
-        const fGroup = document.getElementById('filterGroup').value.toUpperCase();
+        const fGroups = getGroupFilter('filterGroup');
         const fGender = document.getElementById('filterGenderBuku').value;
         const fHeat = document.getElementById('filterHeat').value;
         const now = new Date();
@@ -134,7 +134,7 @@
         const jam = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).replace(/:/g, '.');
         let titleParts = ['Buku Acara'];
         titleParts.push(globalNamaKegiatan.replace(/[\\/:*?"<>|]/g, '').trim());
-        if (fGroup !== 'ALL') titleParts.push(fGroup);
+        if (fGroups.length) titleParts.push(groupFilterTitle(fGroups));
         if (fGender !== 'ALL') titleParts.push(fGender === 'L' ? 'PUTRA' : 'PUTRI');
         if (fHeat !== 'ALL') titleParts.push(`Heat ${fHeat}`);
         titleParts.push(`${tanggal} ${jam}`);
@@ -148,7 +148,7 @@
     window.printResultWithTitle = function() {
         const originalTitle = document.title;
         const fEvent = document.getElementById('resFilterEvent').value;
-        const fGroup = document.getElementById('resFilterGroup').value.toUpperCase();
+        const fGroups = getGroupFilter('resFilterGroup');
         const fGender = document.getElementById('resFilterGender').value;
         const now = new Date();
         const tanggal = now.toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' }).split('/').join('-');
@@ -159,7 +159,7 @@
             const evConfig = customEvents.find(ce => `${ce.evKey}_${ce.jk}` === fEvent);
             if (evConfig) { const autoDesc = getAutoDescription(evConfig.evKey, evConfig.jk); titleParts.push(`Nomor ${evConfig.title} ${autoDesc}`); }
         }
-        if (fGroup !== 'ALL') titleParts.push(fGroup);
+        if (fGroups.length) titleParts.push(groupFilterTitle(fGroups));
         if (fGender !== 'ALL') titleParts.push(fGender === 'L' ? 'PUTRA' : 'PUTRI');
         titleParts.push(`${tanggal} ${jam}`);
         document.title = titleParts.join(' - ');
@@ -179,13 +179,7 @@
             let grandTotal = 0;
             currentFilteredData.forEach(p => grandTotal += hitungBiayaRaw(p));
             wsData.push([globalNamaKegiatan, '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
-            
-            // ====================================================
-            // STEP 4: UBAH TEKS HARGA/NOMOR DI EXCEL
-            // ====================================================
-            wsData.push(['', '', '', '', '', '', '', '', 'Harga/Nomor:', 'Paket Bertingkat', '', '', '', '', '', '', '', '']);
-            // ====================================================
-
+            wsData.push(['', '', '', '', '', '', '', '', 'Harga/Nomor:', globalHarga, '', '', '', '', '', '', '', '']);
             wsData.push(['', '', '', '', '', '', '', 'Kickboard', 'Kickboard', 'Fins', 'Gbebas', 'Gbebas', 'Gbebas', 'Gdada', 'Gdada', 'Gdada', 'Gpunggung', 'Gpunggung', 'Gpunggung', 'Gkupu', 'Gkupu', 'Gkupu', 'IM', 'IM', 'Jumlah Total :', grandTotal, '', '']);
             wsData.push(['NO', 'NAMA LENGKAP', 'L/P', 'ASAL SEKOLAH / KLUB', 'THN LAHIR', 'GROUP', 'SEED TIME',
                 'KB GB 25M', 'KB GD 25M', 'FINS 25M', 'GB 25M', 'GB 50M', 'GB 100M',
@@ -267,11 +261,11 @@
     window.exportBestSwimmerExcel = function() {
         const { groups, sortedGroupKeys, scheme } = hitungMVPData();
         if (sortedGroupKeys.length === 0) { alert('Belum ada data MVP yang bisa di-export.'); return; }
-        const fGroup = document.getElementById('bsFilterGroup').value.toUpperCase();
+        const fGroups = getGroupFilter('bsFilterGroup');
         const fGender = document.getElementById('bsFilterGender').value;
         const wsData = [
             [globalNamaKegiatan], ['PERENANG TERBAIK (MVP)'],
-            [`Skema Poin: ${scheme} | Filter: ${fGroup === 'ALL' ? 'Semua GROUP' : fGroup} / ${fGender === 'ALL' ? 'Semua' : fGender}`], ['']
+            [`Skema Poin: ${scheme} | Filter: ${fGroups.length ? groupFilterTitle(fGroups) : 'Semua GROUP'} / ${fGender === 'ALL' ? 'Semua' : fGender}`], ['']
         ];
         sortedGroupKeys.forEach(gKey => {
             const [groupLabel, jk] = gKey.split('|');
@@ -295,10 +289,10 @@
     // EXPORT HEAT SHEET EXCEL (group-based)
     // ============================================================
     window.exportHeatSheetExcel = function() {
-        const selectedGroup = document.getElementById('filterGroup').value.toUpperCase();
+        const selectedGroups = getGroupFilter('filterGroup');
         const lanesCount = parseInt(document.getElementById('inpLanes').value) || 8;
         let validData = dataPeserta.filter(p => p.nama && p.nama.trim() !== '' && hasValidTahun(p));
-        if (selectedGroup !== 'ALL') validData = validData.filter(p => getGroupLabel(p) === selectedGroup);
+        if (selectedGroups.length) validData = validData.filter(p => groupMatch(selectedGroups, getGroupLabel(p)));
         if (validData.length === 0) { alert('Tidak ada data untuk di-export.'); return; }
         let wsData = [[globalNamaKegiatan], ['BUKU ACARA / HEAT SHEET'], ['']];
         const sortedEvents = [...customEvents].sort((a, b) => parseInt(a.title) - parseInt(b.title));
@@ -683,3 +677,4 @@
         };
         reader.readAsText(file);
     });
+
