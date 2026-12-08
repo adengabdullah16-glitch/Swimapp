@@ -154,6 +154,7 @@
         { id: 'dashboard', label: '🏠 DASHBOARD' },
         { id: 'timer', label: '⏱️ TIMER' },
         { id: 'form', label: '📝 FORM A3' },
+        { id: 'startinglist', label: '📋 STARTINGLIST' },
         { id: 'bukuacara', label: '📖 BUKU ACARA' },
         { id: 'result', label: '📊 RESULT' },
         { id: 'sertifikat', label: '🏅 SERTIFIKAT' },
@@ -163,7 +164,7 @@
 
     // ----- Staff: ADMIN PENDAFTAR & ADMIN CETAK (diatur super admin di Dashboard > Kelola Admin) -----
     // pendaftar = hanya Form A3 (boleh menulis data atlet); cetak = tab cetak terpilih (hanya baca).
-    const STAFF_TAB_POOL = { pendaftar: ['form'], cetak: ['bukuacara', 'result', 'sertifikat', 'bestswimmer'] };
+    const STAFF_TAB_POOL = { pendaftar: ['form'], cetak: ['bukuacara', 'startinglist', 'result', 'sertifikat', 'bestswimmer'] };
     const STAFF_CETAK_DEFAULT = ['result', 'sertifikat', 'bestswimmer'];
     function staffTabsFor(level, tabAkses) {
         const pool = STAFF_TAB_POOL[level];
@@ -199,8 +200,11 @@
     }
 
     function onTabOpen(sheetId) {
+        const slStyle = document.getElementById('slPageStyle');   // sisa pengaturan kertas Startinglist tidak boleh terbawa ke tab lain
+        if (slStyle) slStyle.remove();
         if (sheetId === 'timer') initTimerTab();
         else if (sheetId === 'bukuacara') renderBukuAcara();
+        else if (sheetId === 'startinglist') renderStartinglist();
         else if (sheetId === 'result') { populateResultEvents(); renderResult(); }
         else if (sheetId === 'sertifikat') renderSertifikat();
         else if (sheetId === 'bestswimmer') renderBestSwimmer();
