@@ -439,3 +439,16 @@
 .tarif-in:focus { outline:none; border-color:#ea580c; box-shadow:0 0 0 3px rgba(234,88,12,.15); }
 .tarif-in-label { flex:1 1 40%; } .tarif-in-harga { flex:1 1 50%; }
 .tarif-edit-btn { align-self:flex-start; }
+
+/* ===== Filter GROUP multi-centang ===== */
+.gf { position:relative; display:inline-block; }
+.gf-btn { display:inline-flex; align-items:center; gap:8px; padding:7px 10px; border:1.5px solid #cbd5e1; border-radius:6px; font-size:13px; font-weight:900; color:#0f172a; font-family:inherit; background:#fff; cursor:pointer; min-width:130px; justify-content:space-between; }
+.gf.gf-active .gf-btn { border-color:#16a34a; background:#f0fdf4; color:#166534; }
+.gf-caret { font-size:11px; color:#64748b; }
+.gf-panel { position:absolute; top:calc(100% + 4px); left:0; z-index:60; min-width:220px; max-width:calc(100vw - 16px); background:#fff; border:1.5px solid #cbd5e1; border-radius:10px; box-shadow:0 10px 28px rgba(15,23,42,.18); padding:6px; display:flex; flex-direction:column; gap:2px; }
+.gf-panel[hidden] { display:none; }
+.gf-all { padding:9px 10px; border:none; border-radius:6px; background:#ecfdf5; color:#047857; font-size:12px; font-weight:900; font-family:inherit; text-align:left; cursor:pointer; margin-bottom:4px; }
+.gf-item { display:flex; align-items:center; gap:10px; padding:9px 10px; border-radius:6px; font-size:13px; font-weight:800; color:#0f172a; cursor:pointer; user-select:none; }
+.gf-item:hover { background:#f1f5f9; }
+.gf-item input { width:18px; height:18px; accent-color:#16a34a; cursor:pointer; flex:none; }
+@media print { .gf-panel { display:none !important; } }
