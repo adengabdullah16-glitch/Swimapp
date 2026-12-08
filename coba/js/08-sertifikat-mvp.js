@@ -23,12 +23,12 @@
             matched = dataPeserta.filter(p => p.nama && p.nama.trim() !== '');
             if (matched.length === 0) { container.innerHTML = '<div class="sert-empty">Belum ada data peserta.</div>'; return; }
         } else if (mode === 'filtered') {
-            const fGroup = document.getElementById('sertFilterGroup').value.toUpperCase();
+            const fGroups = getGroupFilter('sertFilterGroup');
             const fGender = document.getElementById('sertFilterGender').value;
             matched = dataPeserta.filter(p => {
                 if (!p.nama || !p.nama.trim()) return false;
                 const pGroup = getGroupLabel(p);
-                if (fGroup !== 'ALL' && pGroup !== fGroup) return false;
+                if (!groupMatch(fGroups, pGroup)) return false;
                 if (fGender !== 'ALL' && p.jk !== fGender) return false;
                 return true;
             });
@@ -112,7 +112,7 @@
     // MVP / PERENANG TERBAIK
     // ============================================================
     function hitungMVPData() {
-        const fGroup = document.getElementById('bsFilterGroup').value.toUpperCase();
+        const fGroups = getGroupFilter('bsFilterGroup');
         const fGender = document.getElementById('bsFilterGender').value;
         const scheme = document.getElementById('bsPointScheme').value;
         const pointsMap = {};
@@ -145,7 +145,7 @@
             Object.keys(byGroup).forEach(groupLabel => {
                 byGroup[groupLabel].forEach((item, idx) => {
                     const p = item.p;
-                    if (fGroup !== 'ALL' && groupLabel !== fGroup) return;
+                    if (!groupMatch(fGroups, groupLabel)) return;
                     if (fGender !== 'ALL' && evConfig.jk !== fGender) return;
                     const key = `${(p.nama||'').trim().toUpperCase()}|${(p.klub||'').trim().toUpperCase()}`;
                     if (!athleteStats[key]) {
