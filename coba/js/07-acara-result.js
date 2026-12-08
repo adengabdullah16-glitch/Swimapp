@@ -59,6 +59,9 @@
         }
 
         let hasData = false;
+        // Ringkasan untuk heat yang TAMPIL saja (setelah filter group / heat / L-P)
+        let shownHeat = 0, shownMenit = 0;
+        let shownFirstStart = null, shownLastEnd = null, shownGap = false;
         const sortedEvents = [...customEvents].sort((a, b) => parseInt(a.title) - parseInt(b.title));
 
         sortedEvents.forEach(evConfig => {
@@ -78,12 +81,20 @@
             heats.forEach((chunk, hIdx) => {
                 const heatNum = hIdx + 1;
                 const jamMulaiStr = formatJamMulai(jamMulaiGlobal, globalTotalMenit);
+                const heatStartOffset = globalTotalMenit;
                 globalTotalMenit += estimasiMenitPerHeat;
                 globalTotalHeat++;
                 if (!showEvent) return;
                 if (!groupMatch(selectedGroups, chunk.__groupLabel || '')) return;
                 if (selectedHeat !== 'ALL' && parseInt(selectedHeat) !== heatNum) return;
                 hasData = true;
+
+                // Catat heat yang tampil untuk panel ringkasan (jam tiap heat tetap mengikuti jadwal seluruh acara)
+                shownHeat++;
+                shownMenit += estimasiMenitPerHeat;
+                if (shownFirstStart === null) shownFirstStart = heatStartOffset;
+                else if (heatStartOffset - shownLastEnd > 0.001) shownGap = true;   // ada heat lain di antara heat yang tampil
+                shownLastEnd = heatStartOffset + estimasiMenitPerHeat;
 
                 const laneOrder = getLaneOrder(lanesCount);
                 let assignMap = {};
@@ -185,10 +196,32 @@
                 const infoDurasi = document.getElementById('infoDurasi');
                 const infoJamMulai = document.getElementById('infoJamMulai');
                 const infoJamSelesai = document.getElementById('infoJamSelesai');
-                if (infoTotalHeat) infoTotalHeat.textContent = globalTotalHeat;
-                if (infoDurasi) infoDurasi.textContent = globalTotalMenit + ' menit';
-                if (infoJamMulai) infoJamMulai.textContent = jamMulaiGlobal.replace(':','.');
-                if (infoJamSelesai) infoJamSelesai.textContent = formatJamMulai(jamMulaiGlobal, globalTotalMenit);
+                const fmtMenit = v => String(Math.round(v * 10) / 10);
+                const jamMulaiTampil = formatJamMulai(jamMulaiGlobal, shownFirstStart || 0);
+                const jamSelesaiTampil = formatJamMulai(jamMulaiGlobal, shownLastEnd || 0);
+                if (infoTotalHeat) infoTotalHeat.textContent = shownHeat;
+                if (infoDurasi) infoDurasi.textContent = fmtMenit(shownMenit) + ' menit';
+                if (infoJamMulai) infoJamMulai.textContent = jamMulaiTampil;
+                if (infoJamSelesai) infoJamSelesai.textContent = jamSelesaiTampil;
+
+                // Catatan: tampil hanya kalau sebagian heat yang ditampilkan
+                const note = document.getElementById('infoEstimasiNote');
+                if (note) {
+                    const filtered = shownHeat < globalTotalHeat;
+                    if (!filtered) { note.style.display = 'none'; note.textContent = ''; }
+                    else {
+                        note.style.display = '';
+                        note.textContent = '';
+                        if (shownGap) {
+                            const w = document.createElement('div');
+                            w.textContent = `ℹ️ Rentang ${jamMulaiTampil}–${jamSelesaiTampil} sudah termasuk heat group/nomor lain di antaranya, jadi lebih panjang dari Total Durasi.`;
+                            note.appendChild(w);
+                        }
+                        const t = document.createElement('div');
+                        t.textContent = `Seluruh acara: ${globalTotalHeat} heat • ${fmtMenit(globalTotalMenit)} menit • selesai ${formatJamMulai(jamMulaiGlobal, globalTotalMenit)}`;
+                        note.appendChild(t);
+                    }
+                }
             } else {
                 panel.classList.remove('show');
             }
