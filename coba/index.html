@@ -383,17 +383,7 @@
     <div class="top-actions no-print" style="border-top:none; padding-top:0; gap:8px; flex-wrap:wrap;">
         <div class="box-item group">
             <label>GROUP :</label>
-            <select id="filterGroup" onchange="renderBukuAcara()">
-                <option value="ALL">SEMUA GROUP</option>
-                <option value="GROUP 6B">GROUP 6+ (≤5 th)</option>
-                <option value="GROUP 6A">GROUP 6 (6-7 th)</option>
-                <option value="GROUP 5">GROUP 5 (8-9 th)</option>
-                <option value="GROUP 4">GROUP 4 (10-11 th)</option>
-                <option value="GROUP 3">GROUP 3 (12-13 th)</option>
-                <option value="GROUP 2">GROUP 2 (14-15 th)</option>
-                <option value="GROUP 1">GROUP 1 (16-19 th)</option>
-                <option value="SENIOR">SENIOR (>19 th)</option>
-            </select>
+            <div id="filterGroup" data-gf-change="renderBukuAcara"></div>
         </div>
         <div class="box-item event">
             <label>HEAT :</label>
@@ -489,13 +479,7 @@
         </div>
         <div class="box-item group">
             <label>FILTER GROUP :</label>
-            <select id="resFilterGroup" onchange="renderResult()">
-                <option value="ALL">SEMUA GROUP</option>
-                <option value="GROUP 6B">GROUP 6+</option><option value="GROUP 6A">GROUP 6</option>
-                <option value="GROUP 5">GROUP 5</option><option value="GROUP 4">GROUP 4</option>
-                <option value="GROUP 3">GROUP 3</option><option value="GROUP 2">GROUP 2</option>
-                <option value="GROUP 1">GROUP 1</option><option value="SENIOR">SENIOR</option>
-            </select>
+            <div id="resFilterGroup" data-gf-change="renderResult"></div>
         </div>
         <div class="box-item gender">
             <label>FILTER L/P :</label>
@@ -542,13 +526,7 @@
                 <option value="all">📋 Semua Peserta</option>
                 <option value="filtered">🎯 Filter Group/L/P</option>
             </select>
-            <select id="sertFilterGroup" onchange="onSertModeChange()" style="padding:8px 12px; border:2px solid #cbd5e1; border-radius:8px; font-size:12px; font-weight:800; font-family:inherit; color:#0f172a; background:#fff; cursor:pointer;">
-                <option value="ALL">Semua Group</option>
-                <option value="GROUP 6B">GROUP 6+</option><option value="GROUP 6A">GROUP 6</option>
-                <option value="GROUP 5">GROUP 5</option><option value="GROUP 4">GROUP 4</option>
-                <option value="GROUP 3">GROUP 3</option><option value="GROUP 2">GROUP 2</option>
-                <option value="GROUP 1">GROUP 1</option><option value="SENIOR">SENIOR</option>
-            </select>
+            <div id="sertFilterGroup" data-gf-change="onSertModeChange"></div>
             <select id="sertFilterGender" onchange="onSertModeChange()" style="padding:8px 12px; border:2px solid #cbd5e1; border-radius:8px; font-size:12px; font-weight:800; font-family:inherit; color:#0f172a; background:#fff; cursor:pointer;">
                 <option value="ALL">Semua L/P</option><option value="L">Putra</option><option value="P">Putri</option>
             </select>
@@ -575,13 +553,7 @@
         </div>
         <div class="box-item group">
             <label>FILTER GROUP :</label>
-            <select id="bsFilterGroup" onchange="renderBestSwimmer()">
-                <option value="ALL">SEMUA GROUP</option>
-                <option value="GROUP 6B">GROUP 6+</option><option value="GROUP 6A">GROUP 6</option>
-                <option value="GROUP 5">GROUP 5</option><option value="GROUP 4">GROUP 4</option>
-                <option value="GROUP 3">GROUP 3</option><option value="GROUP 2">GROUP 2</option>
-                <option value="GROUP 1">GROUP 1</option><option value="SENIOR">SENIOR</option>
-            </select>
+            <div id="bsFilterGroup" data-gf-change="renderBestSwimmer"></div>
         </div>
         <div class="box-item gender">
             <label>FILTER L/P :</label>
@@ -635,6 +607,7 @@
 </div>
 <script src="js/01-config.js"></script>
 <script src="js/02-helpers.js"></script>
+<script src="js/02b-group-filter.js"></script>
 <script src="js/03-auth.js"></script>
 <script src="js/04-club.js"></script>
 <script src="js/04b-staff.js"></script>
