@@ -4,7 +4,7 @@
     // (service role), jadi tidak perlu email aktif dan password tidak pernah disimpan di tabel kita.
     // ============================================================
     const STAFF_LEVEL_LABEL = { pendaftar: '📝 Admin Pendaftar', cetak: '🖨️ Admin Cetak' };
-    const STAFF_TAB_LABEL = { form: 'FORM A3', bukuacara: 'BUKU ACARA', result: 'RESULT', sertifikat: 'SERTIFIKAT', bestswimmer: 'PERENANG TERBAIK' };
+    const STAFF_TAB_LABEL = { form: 'FORM A3', bukuacara: 'BUKU ACARA', startinglist: 'STARTINGLIST', result: 'RESULT', sertifikat: 'SERTIFIKAT', bestswimmer: 'PERENANG TERBAIK' };
     let staffList = [];
     let staffEditId = null;      // user_id yang sedang diedit (null = mode tambah akun)
     let staffBusy = false;
