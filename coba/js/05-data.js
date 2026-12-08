@@ -489,6 +489,7 @@
         rerenderPending = false;
         if (active === 'form') renderTable();
         else if (active === 'bukuacara') renderBukuAcara();
+        else if (active === 'startinglist') renderStartinglist();
         else if (active === 'result') renderResult();
         else if (active === 'sertifikat') renderSertifikat();
         else if (active === 'bestswimmer') renderBestSwimmer();
@@ -544,6 +545,7 @@
             applyRoleUI();
             subscribeRealtime();
             if (typeof initTarifBox === 'function') initTarifBox();
+            if (typeof initStartinglist === 'function') initStartinglist();
         } catch (e) {
             console.error(e);
             currentUser = null;
