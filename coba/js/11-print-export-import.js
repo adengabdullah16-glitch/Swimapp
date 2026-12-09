@@ -122,85 +122,37 @@
     };
 
     // ============================================================
-    // CETAK LEWAT JENDELA BARU (aman dari iframe Google Sites)
-    // window.print() di dalam iframe lintas-origin (mis. embed Google Sites) sering diblokir browser.
-    // Jadi isi area cetak disalin ke jendela baru (dengan style.css yang sama), lalu dicetak dari sana,
-    // sama seperti Print Form A3.
-    // ============================================================
-    function printAreaInWindow(areaEl, title, extraCss) {
-        if (!areaEl) { alert('Tidak ada yang bisa dicetak.'); return; }
-        const w = window.open('', '_blank');   // harus dipanggil langsung dari klik tombol (kalau tidak, diblokir pop-up blocker)
-        if (!w) { alert('Jendela cetak diblokir browser. Izinkan pop-up untuk situs ini, lalu klik Print lagi.'); return; }
-
-        // Salin area; nilai input/select yang sudah diketik ikut disalin (atribut value tidak otomatis ikut)
-        const clone = areaEl.cloneNode(true);
-        const orig = areaEl.querySelectorAll('input, select, textarea');
-        const copy = clone.querySelectorAll('input, select, textarea');
-        orig.forEach((f, i) => {
-            const c = copy[i];
-            if (!c) return;
-            if (f.tagName === 'SELECT') {
-                [...c.options].forEach((o, j) => { if (j === f.selectedIndex) o.setAttribute('selected', ''); else o.removeAttribute('selected'); });
-            } else if (f.tagName === 'TEXTAREA') {
-                c.textContent = f.value;
-            } else if (f.type === 'checkbox' || f.type === 'radio') {
-                if (f.checked) c.setAttribute('checked', ''); else c.removeAttribute('checked');
-            } else {
-                c.setAttribute('value', f.value);
-            }
-        });
-
-        const links = [...document.querySelectorAll('link[rel="stylesheet"]')].map(l => `<link rel="stylesheet" href="${esc(l.href)}">`).join('');
-        const html = `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            <title>${esc(title)}</title>${links}
-            <style>body { padding-bottom:0; } ${extraCss || ''}</style></head>
-            <body><div class="view active">${clone.outerHTML}</div></body></html>`;
-        w.document.open();
-        w.document.write(html);
-        w.document.close();
-
-        // Tunggu style.css selesai dimuat sebelum membuka dialog cetak
-        let done = false;
-        const go = () => { if (done) return; done = true; try { w.focus(); w.print(); } catch (e) {} };
-        const sheets = [...w.document.querySelectorAll('link[rel="stylesheet"]')];
-        let pending = sheets.length;
-        if (!pending) setTimeout(go, 300);
-        sheets.forEach(l => {
-            const fin = () => { if (--pending <= 0) setTimeout(go, 300); };
-            l.addEventListener('load', fin);
-            l.addEventListener('error', fin);
-        });
-        setTimeout(go, 3000);   // cadangan kalau event load tidak datang
-    }
-
-    function printStampNow() {
-        const now = new Date();
-        const tanggal = now.toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' }).split('/').join('-');
-        const jam = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).replace(/:/g, '.');
-        return `${tanggal} ${jam}`;
-    }
-
-    // ============================================================
-    // PRINT BUKU ACARA, RESULT, SERTIFIKAT, MVP
+    // PRINT BUKU ACARA & RESULT
     // ============================================================
     window.printBukuAcaraWithTitle = function() {
+        const originalTitle = document.title;
         const fGroups = getGroupFilter('filterGroup');
         const fGender = document.getElementById('filterGenderBuku').value;
         const fHeat = document.getElementById('filterHeat').value;
+        const now = new Date();
+        const tanggal = now.toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' }).split('/').join('-');
+        const jam = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).replace(/:/g, '.');
         let titleParts = ['Buku Acara'];
         titleParts.push(globalNamaKegiatan.replace(/[\\/:*?"<>|]/g, '').trim());
         if (fGroups.length) titleParts.push(groupFilterTitle(fGroups));
         if (fGender !== 'ALL') titleParts.push(fGender === 'L' ? 'PUTRA' : 'PUTRI');
         if (fHeat !== 'ALL') titleParts.push(`Heat ${fHeat}`);
-        titleParts.push(printStampNow());
-        printAreaInWindow(document.getElementById('bukuAcaraContainer'), titleParts.join(' - '));
+        titleParts.push(`${tanggal} ${jam}`);
+        document.title = titleParts.join(' - ');
+        setTimeout(() => {
+            window.print();
+            setTimeout(() => { document.title = originalTitle; }, 1000);
+        }, 100);
     };
 
     window.printResultWithTitle = function() {
+        const originalTitle = document.title;
         const fEvent = document.getElementById('resFilterEvent').value;
         const fGroups = getGroupFilter('resFilterGroup');
         const fGender = document.getElementById('resFilterGender').value;
+        const now = new Date();
+        const tanggal = now.toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' }).split('/').join('-');
+        const jam = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).replace(/:/g, '.');
         let titleParts = ['Result'];
         titleParts.push(globalNamaKegiatan.replace(/[\\/:*?"<>|]/g, '').trim());
         if (fEvent !== 'ALL') {
@@ -209,22 +161,13 @@
         }
         if (fGroups.length) titleParts.push(groupFilterTitle(fGroups));
         if (fGender !== 'ALL') titleParts.push(fGender === 'L' ? 'PUTRA' : 'PUTRI');
-        titleParts.push(printStampNow());
-        printAreaInWindow(document.getElementById('resultContainer'), titleParts.join(' - '));
+        titleParts.push(`${tanggal} ${jam}`);
+        document.title = titleParts.join(' - ');
+        setTimeout(() => {
+            window.print();
+            setTimeout(() => { document.title = originalTitle; }, 1000);
+        }, 100);
     };
-
-    window.printSertifikat = function() {
-        const area = document.getElementById('sertifikatContainer');
-        if (!area || !area.querySelector('.sertifikat-sheet')) { alert('Belum ada sertifikat yang ditampilkan. Pilih atlet atau mode dulu.'); return; }
-        printAreaInWindow(area, ['Sertifikat', globalNamaKegiatan.replace(/[\\/:*?"<>|]/g, '').trim(), printStampNow()].join(' - '));
-    };
-
-    window.printMVP = function() {
-        const area = document.getElementById('bestSwimmerContainer');
-        if (!area || !area.querySelector('.bs-card')) { alert('Belum ada data MVP yang bisa dicetak.'); return; }
-        printAreaInWindow(area, ['Perenang Terbaik MVP', globalNamaKegiatan.replace(/[\\/:*?"<>|]/g, '').trim(), printStampNow()].join(' - '));
-    };
-
     // ============================================================
     // EXPORT FORM A3 KE EXCEL
     // ============================================================
