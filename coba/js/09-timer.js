@@ -8,6 +8,52 @@
     let timerRAF = null;
     let tempHeatData = {};
 
+    // ---------- BUNYI TIMER (Web Audio, tanpa file audio) ----------
+    // START   : keras & panjang  -> tanda perlombaan dimulai (sekaligus hitungan waktu mulai)
+    // LINTASAN: pendek, nada sedikit lebih rendah, volume ± 55% dari START -> tanda waktu lintasan sudah dicatat
+    const TIMER_BEEP = {
+        start: { freq: 1000, dur: 0.7,  vol: 0.9, type: 'square' },
+        lane:  { freq: 800,  dur: 0.15, vol: 0.5, type: 'square' }
+    };
+    let timerAudioCtx = null;
+
+    function timerAudio() {
+        try {
+            if (!timerAudioCtx) {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (!AC) return null;
+                timerAudioCtx = new AC();
+            }
+            if (timerAudioCtx.state === 'suspended') timerAudioCtx.resume();   // browser mewajibkan ada sentuhan/tombol dulu
+            return timerAudioCtx;
+        } catch (e) { return null; }
+    }
+
+    // Membunyikan beep; mengembalikan jeda (ms) sampai bunyi benar-benar terdengar (0 kalau tidak ada suara)
+    function timerBeep(kind, lead) {
+        const ctx = timerAudio();
+        if (!ctx) return 0;
+        try {
+            const c = TIMER_BEEP[kind];
+            const lag = lead || 0;
+            const t0 = ctx.currentTime + lag;
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = c.type;
+            osc.frequency.value = c.freq;
+            g.gain.setValueAtTime(0.0001, t0);
+            g.gain.exponentialRampToValueAtTime(c.vol, t0 + 0.004);
+            g.gain.setValueAtTime(c.vol, t0 + c.dur - 0.03);
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + c.dur);
+            osc.connect(g);
+            g.connect(ctx.destination);
+            osc.start(t0);
+            osc.stop(t0 + c.dur + 0.02);
+            const hw = Math.min(0.3, ctx.outputLatency || ctx.baseLatency || 0);   // jeda perangkat keras (lebih besar di Bluetooth)
+            return (lag + hw) * 1000;
+        } catch (e) { return 0; }
+    }
+
     window.initTimerTab = function() {
         const selEvent = document.getElementById('timerSelectEvent');
         if (!selEvent) return;
@@ -94,12 +140,15 @@
     window.startTimer = function() {
         if (timerRunning) return;
         timerRunning = true;
-        timerStartTime = performance.now() - timerElapsed;
+        // Beep START hanya pada start baru (bukan saat melanjutkan setelah STOP).
+        // Hitungan waktu dimulai tepat saat bunyi terdengar, jadi waktu atlet tidak ikut menanggung jeda speaker.
+        const startDelayMs = (timerElapsed === 0) ? timerBeep('start', 0.02) : 0;
+        timerStartTime = performance.now() + startDelayMs - timerElapsed;
         document.getElementById('btnTimerStart').disabled = true;
         document.getElementById('btnTimerStop').disabled = false;
         document.getElementById('timerDisplay').classList.add('running');
         const tick = () => {
-            timerElapsed = performance.now() - timerStartTime;
+            timerElapsed = Math.max(0, performance.now() - timerStartTime);
             document.getElementById('timerDisplay').textContent = formatTimerWaktu(timerElapsed);
             timerRAF = requestAnimationFrame(tick);
         };
@@ -133,7 +182,8 @@
         const pIdx = idxById(pesertaId);
         if (pIdx < 0) { alert('Atlet ini sudah tidak ada di data (mungkin baru dihapus).'); return; }
         // Kalau timer sudah di-STOP, pakai waktu saat berhenti (sebelumnya waktu terus bertambah)
-        const clickMs = Math.round(timerRunning ? performance.now() - timerStartTime : timerElapsed);
+        const clickMs = Math.max(0, Math.round(timerRunning ? performance.now() - timerStartTime : timerElapsed));
+        timerBeep('lane');   // tanda waktu lintasan ini sudah dihentikan/dicatat
         const timeStr = formatTimerWaktu(clickMs);
         if (!dataPeserta[pIdx].hasil) dataPeserta[pIdx].hasil = {};
         dataPeserta[pIdx].hasil[evKey] = clickMs;
