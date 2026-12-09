@@ -254,14 +254,8 @@
     // ---------- CETAK ----------
     window.printStartinglist = function() {
         const orient = (document.getElementById('slOrient') || {}).value === 'landscape' ? 'landscape' : 'portrait';
-        const old = document.getElementById('slPageStyle');
-        if (old) old.remove();
-        const style = document.createElement('style');
-        style.id = 'slPageStyle';
-        style.textContent = `@page { size: A4 ${orient}; margin: 10mm; }`;
-        document.head.appendChild(style);
+        const pageCss = `@page { size: A4 ${orient}; margin: 10mm; }`;
 
-        const originalTitle = document.title;
         const now = new Date();
         const tanggal = now.toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' }).split('/').join('-');
         const jam = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).replace(/:/g, '.');
@@ -271,8 +265,18 @@
         if (fGroups.length) parts.push(groupFilterTitle(fGroups));
         if (fGender !== 'ALL') parts.push(fGender === 'L' ? 'PUTRA' : 'PUTRI');
         parts.push(`${tanggal} ${jam}`);
-        document.title = parts.filter(Boolean).join(' - ');
+        const fullTitle = parts.filter(Boolean).join(' - ');
 
+        if (swInIframe()) { swPrintInWindow('view-startinglist', fullTitle, pageCss); return; }   // Google Sites / iframe
+
+        const old = document.getElementById('slPageStyle');
+        if (old) old.remove();
+        const style = document.createElement('style');
+        style.id = 'slPageStyle';
+        style.textContent = pageCss;
+        document.head.appendChild(style);
+        const originalTitle = document.title;
+        document.title = fullTitle;
         const cleanup = () => { style.remove(); document.title = originalTitle; window.removeEventListener('afterprint', cleanup); };
         window.addEventListener('afterprint', cleanup);
         setTimeout(() => window.print(), 100);
