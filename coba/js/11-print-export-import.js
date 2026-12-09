@@ -138,6 +138,7 @@
         if (fGender !== 'ALL') titleParts.push(fGender === 'L' ? 'PUTRA' : 'PUTRI');
         if (fHeat !== 'ALL') titleParts.push(`Heat ${fHeat}`);
         titleParts.push(`${tanggal} ${jam}`);
+        if (swInIframe()) { swPrintInWindow('view-bukuacara', titleParts.join(' - ')); return; }   // Google Sites / iframe
         document.title = titleParts.join(' - ');
         setTimeout(() => {
             window.print();
@@ -162,6 +163,7 @@
         if (fGroups.length) titleParts.push(groupFilterTitle(fGroups));
         if (fGender !== 'ALL') titleParts.push(fGender === 'L' ? 'PUTRA' : 'PUTRI');
         titleParts.push(`${tanggal} ${jam}`);
+        if (swInIframe()) { swPrintInWindow('view-result', titleParts.join(' - ')); return; }   // Google Sites / iframe
         document.title = titleParts.join(' - ');
         setTimeout(() => {
             window.print();
