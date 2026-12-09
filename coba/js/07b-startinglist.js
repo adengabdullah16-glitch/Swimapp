@@ -1,4 +1,4 @@
-\// Swimapp - Tab STARTINGLIST
+// Swimapp - Tab STARTINGLIST
     // ============================================================
     // STARTINGLIST — daftar atlet per nomor lomba, diambil dari data Form A3 (dataPeserta).
     // Satu baris = satu atlet x satu nomor yang diikuti. Kolom Ket sengaja kosong (diisi manual setelah cetak).
@@ -254,15 +254,28 @@
     // ---------- CETAK ----------
     window.printStartinglist = function() {
         const orient = (document.getElementById('slOrient') || {}).value === 'landscape' ? 'landscape' : 'portrait';
+        const old = document.getElementById('slPageStyle');
+        if (old) old.remove();
+        const style = document.createElement('style');
+        style.id = 'slPageStyle';
+        style.textContent = `@page { size: A4 ${orient}; margin: 10mm; }`;
+        document.head.appendChild(style);
+
+        const originalTitle = document.title;
+        const now = new Date();
+        const tanggal = now.toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' }).split('/').join('-');
+        const jam = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).replace(/:/g, '.');
         const fGroups = getGroupFilter('slFilterGroup');
         const fGender = (document.getElementById('slFilterGender') || {}).value || 'ALL';
         const parts = ['Startinglist', String(globalNamaKegiatan || '').replace(/[\\/:*?"<>|]/g, '').trim()];
         if (fGroups.length) parts.push(groupFilterTitle(fGroups));
         if (fGender !== 'ALL') parts.push(fGender === 'L' ? 'PUTRA' : 'PUTRI');
-        parts.push(printStampNow());
-        // Dicetak dari jendela baru (lihat printAreaInWindow di 11-print-export-import.js) supaya jalan di iframe Google Sites
-        printAreaInWindow(document.querySelector('#view-startinglist .startinglist-area'), parts.filter(Boolean).join(' - '),
-            `@page { size: A4 ${orient}; margin: 10mm; }`);
+        parts.push(`${tanggal} ${jam}`);
+        document.title = parts.filter(Boolean).join(' - ');
+
+        const cleanup = () => { style.remove(); document.title = originalTitle; window.removeEventListener('afterprint', cleanup); };
+        window.addEventListener('afterprint', cleanup);
+        setTimeout(() => window.print(), 100);
     };
 
     // Dipanggil setelah login (lihat bootAfterLogin)
