@@ -336,7 +336,7 @@
     </div>
 </div>
 
-<!-- ==================== VIEW 2: TIMER OPERATOR ==================== -->
+<!-- ==================== VIEW 2: STARTINGLIST & TIMER OPERATOR ==================== -->
 <div class="view" id="view-startinglist">
     <div class="top-actions no-print" style="gap:10px;">
         <div class="action-buttons">
@@ -405,9 +405,10 @@
                 <select id="timerSelectEvent" onchange="loadTimerHeat()">
                     <option value="">-- Pilih Nomor Event --</option>
                 </select>
-                <select id="timerSelectHeat" onchange="renderLaneCards()">
+                <select id="timerSelectHeat" onchange="renderLaneCards()" style="display:none;">
                     <option value="">-- Pilih Heat --</option>
                 </select>
+                <div class="timer-heat-checks" id="timerHeatChecks" aria-label="Pilih Heat"></div>
             </div>
             <div class="timer-display" id="timerDisplay">00:00.000</div>
             <div class="timer-controls">
