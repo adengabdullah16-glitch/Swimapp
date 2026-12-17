@@ -7,64 +7,100 @@
     let timerElapsed = 0;
     let timerRAF = null;
     let tempHeatData = {};
+    let tempHeatLabels = {};
 
-    // ---------- BUNYI TIMER (Web Audio, tanpa file audio) ----------
-    // START   : keras & panjang  -> tanda perlombaan dimulai (sekaligus hitungan waktu mulai)
-    // LINTASAN: pendek, nada sedikit lebih rendah, volume ± 55% dari START -> tanda waktu lintasan sudah dicatat
-    const TIMER_BEEP = {
-        start: { freq: 1000, dur: 0.7,  vol: 0.9, type: 'square' },
-        lane:  { freq: 800,  dur: 0.15, vol: 0.5, type: 'square' }
-    };
-    let timerAudioCtx = null;
+    function getSelectedTimerHeats() {
+        const box = document.getElementById('timerHeatChecks');
+        if (box && box.querySelector('input[type=checkbox]')) {
+            return [...box.querySelectorAll('input[type=checkbox]:checked')]
+                .map(cb => String(cb.value))
+                .sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+        }
+        const selHeat = document.getElementById('timerSelectHeat');
+        return selHeat && selHeat.value ? [String(selHeat.value)] : [];
+    }
 
-    function timerAudio() {
-        try {
-            if (!timerAudioCtx) {
-                const AC = window.AudioContext || window.webkitAudioContext;
-                if (!AC) return null;
-                timerAudioCtx = new AC();
+    function syncTimerHeatSelect(selectedHeats) {
+        const selHeat = document.getElementById('timerSelectHeat');
+        if (!selHeat) return;
+        selHeat.value = selectedHeats.length === 1 ? selectedHeats[0] : '';
+    }
+
+    function updateHeatChecksLockState() {
+        const box = document.getElementById('timerHeatChecks');
+        if (!box) return;
+        box.querySelectorAll('input[type=checkbox]').forEach(cb => {
+            cb.disabled = timerRunning;
+            const chip = cb.closest('.timer-heat-chip');
+            if (chip) {
+                chip.classList.toggle('checked', cb.checked);
+                chip.classList.toggle('locked', timerRunning);
             }
-            if (timerAudioCtx.state === 'suspended') timerAudioCtx.resume();   // browser mewajibkan ada sentuhan/tombol dulu
-            return timerAudioCtx;
-        } catch (e) { return null; }
+        });
     }
 
-    // Membunyikan beep; mengembalikan jeda (ms) sampai bunyi benar-benar terdengar (0 kalau tidak ada suara)
-    function timerBeep(kind, lead) {
-        const ctx = timerAudio();
-        if (!ctx) return 0;
-        try {
-            const c = TIMER_BEEP[kind];
-            const lag = lead || 0;
-            const t0 = ctx.currentTime + lag;
-            const osc = ctx.createOscillator();
-            const g = ctx.createGain();
-            osc.type = c.type;
-            osc.frequency.value = c.freq;
-            g.gain.setValueAtTime(0.0001, t0);
-            g.gain.exponentialRampToValueAtTime(c.vol, t0 + 0.004);
-            g.gain.setValueAtTime(c.vol, t0 + c.dur - 0.03);
-            g.gain.exponentialRampToValueAtTime(0.0001, t0 + c.dur);
-            osc.connect(g);
-            g.connect(ctx.destination);
-            osc.start(t0);
-            osc.stop(t0 + c.dur + 0.02);
-            const hw = Math.min(0.3, ctx.outputLatency || ctx.baseLatency || 0);   // jeda perangkat keras (lebih besar di Bluetooth)
-            return (lag + hw) * 1000;
-        } catch (e) { return 0; }
+    function renderHeatCheckboxes(heats, autoSelectSingle) {
+        const box = document.getElementById('timerHeatChecks');
+        const selHeat = document.getElementById('timerSelectHeat');
+        let heatOptions = '<option value="">-- Pilih Heat --</option>';
+
+        heats.forEach((chunk, hIdx) => {
+            const heatNum = hIdx + 1;
+            const glabel = chunk.__groupLabel || '';
+            const labelText = `HEAT ${String(heatNum).padStart(2, '0')}${glabel ? ' - ' + groupName(glabel) : ''}`;
+            tempHeatLabels[heatNum] = labelText;
+            heatOptions += `<option value="${heatNum}">${esc(labelText)}</option>`;
+        });
+
+        if (selHeat) selHeat.innerHTML = heatOptions;
+
+        if (!box) return;
+        if (!heats.length) {
+            box.innerHTML = '';
+            return;
+        }
+
+        box.innerHTML = heats.map((chunk, hIdx) => {
+            const heatNum = hIdx + 1;
+            const glabel = chunk.__groupLabel || '';
+            const shortText = `H${heatNum}${glabel ? ' · ' + groupName(glabel) : ''}`;
+            const isChecked = autoSelectSingle && heats.length === 1;
+            return `
+                <label class="timer-heat-chip ${isChecked ? 'checked' : ''}" title="${esc(tempHeatLabels[heatNum] || '')}">
+                    <input type="checkbox" value="${heatNum}" ${isChecked ? 'checked' : ''} onchange="onTimerHeatCheckboxChange()">
+                    <span>${esc(shortText)}</span>
+                </label>`;
+        }).join('');
+
+        syncTimerHeatSelect(autoSelectSingle && heats.length === 1 ? ['1'] : []);
+        updateHeatChecksLockState();
     }
+
+    window.onTimerHeatCheckboxChange = function() {
+        if (timerRunning) {
+            updateHeatChecksLockState();
+            return;
+        }
+        const selected = getSelectedTimerHeats();
+        syncTimerHeatSelect(selected);
+        updateHeatChecksLockState();
+        renderLaneCards();
+    };
 
     window.initTimerTab = function() {
         const selEvent = document.getElementById('timerSelectEvent');
         if (!selEvent) return;
         let html = '<option value="">-- Pilih Nomor Event --</option>';
-        const sortedEvents = [...customEvents].sort((a, b) => parseInt(a.title) - parseInt(b.title));
+        const sortedEvents = [...customEvents].sort((a, b) => parseInt(a.title, 10) - parseInt(b.title));
         sortedEvents.forEach(ev => {
             const autoDesc = getAutoDescription(ev.evKey, ev.jk);
             html += `<option value="${ev.id}">${ev.title} - ${autoDesc}</option>`;
         });
         selEvent.innerHTML = html;
-        document.getElementById('timerSelectHeat').innerHTML = '<option value="">-- Pilih Heat --</option>';
+        const selHeat = document.getElementById('timerSelectHeat');
+        if (selHeat) selHeat.innerHTML = '<option value="">-- Pilih Heat --</option>';
+        const box = document.getElementById('timerHeatChecks');
+        if (box) box.innerHTML = '';
         document.getElementById('laneGrid').innerHTML = '';
         document.getElementById('splitLog').innerHTML = '<div style="color:#64748b; justify-content:center; font-style:italic;">Belum ada catatan waktu.</div>';
         resetTimer();
@@ -72,83 +108,110 @@
 
     window.loadTimerHeat = function() {
         const evId = document.getElementById('timerSelectEvent').value;
+        const box = document.getElementById('timerHeatChecks');
         const selHeat = document.getElementById('timerSelectHeat');
+        tempHeatData = {};
+        tempHeatLabels = {};
+
         if (!evId) {
-            selHeat.innerHTML = '<option value="">-- Pilih Heat --</option>';
+            if (selHeat) selHeat.innerHTML = '<option value="">-- Pilih Heat --</option>';
+            if (box) box.innerHTML = '';
             document.getElementById('laneGrid').innerHTML = '';
+            resetTimer();
             return;
         }
+
         const evConfig = customEvents.find(e => String(e.id) === String(evId));
         if (!evConfig) return;
+
         let validData = dataPeserta.filter(p => p[evConfig.evKey] && p.jk === evConfig.jk && hasValidTahun(p));
-        const lanesCount = parseInt(document.getElementById('inpLanes').value) || 8;
+        const lanesCount = parseInt(document.getElementById('inpLanes').value, 10) || 8;
         const heats = distributeAthletesToHeats(validData, lanesCount);
-        tempHeatData = {};
-        let heatOptions = '<option value="">-- Pilih Heat --</option>';
+
         heats.forEach((chunk, hIdx) => {
             let heatNum = hIdx + 1;
             let laneOrder = getLaneOrder(lanesCount);
             let assignMap = {};
             for (let idx = 0; idx < chunk.length; idx++) assignMap[laneOrder[idx]] = chunk[idx];
             tempHeatData[heatNum] = assignMap;
-            const glabel = chunk.__groupLabel || '';
-            heatOptions += `<option value="${heatNum}">HEAT ${String(heatNum).padStart(2, '0')}${glabel ? ' - ' + groupName(glabel) : ''}</option>`;
         });
-        selHeat.innerHTML = heatOptions;
-        if (heats.length === 1) { selHeat.value = "1"; renderLaneCards(); }
-        else { document.getElementById('laneGrid').innerHTML = ''; }
+
+        renderHeatCheckboxes(heats, true);
+
+        if (heats.length === 1) {
+            renderLaneCards();
+        } else {
+            document.getElementById('laneGrid').innerHTML = '';
+            resetTimer();
+        }
     };
 
     window.renderLaneCards = function() {
         const evId = document.getElementById('timerSelectEvent').value;
-        const heat = document.getElementById('timerSelectHeat').value;
+        const selectedHeats = getSelectedTimerHeats().filter(h => tempHeatData[h]);
         const grid = document.getElementById('laneGrid');
-        if (!evId || !heat || !tempHeatData[heat]) { grid.innerHTML = ''; return; }
-        const lanesCount = parseInt(document.getElementById('inpLanes').value) || 8;
-        const assignMap = tempHeatData[heat];
+
+        if (!evId || !selectedHeats.length) {
+            grid.innerHTML = '';
+            resetTimer();
+            document.getElementById('splitLog').innerHTML = '<div style="color:#64748b; justify-content:center; font-style:italic;">Belum ada catatan waktu.</div>';
+            return;
+        }
+
+        const lanesCount = parseInt(document.getElementById('inpLanes').value, 10) || 8;
         const evConfig = customEvents.find(e => String(e.id) === String(evId));
+        if (!evConfig) return;
+
         resetTimer();
         document.getElementById('splitLog').innerHTML = '<div style="color:#64748b; justify-content:center; font-style:italic;">Belum ada catatan waktu.</div>';
+
+        const multiHeat = selectedHeats.length > 1;
         let html = '';
-        for (let lane = 1; lane <= lanesCount; lane++) {
-            let p = assignMap[lane];
-            if (p) {
-                const originalIdx = p.id;
-                const isRecorded = p.hasil && p.hasil[evConfig.evKey] != null;
-                html += `
-                    <div class="lane-card ${isRecorded ? 'recorded' : ''}" id="laneCard_${lane}">
-                        <div class="lane-num">Lintasan ${lane}</div>
-                        <div class="lane-name" title="${esc(p.nama)}">${esc(p.nama)}</div>
-                        <div class="lane-time" id="laneTime_${lane}">${isRecorded ? formatTimerWaktu(Number(p.hasil[evConfig.evKey])) : '00:00.000'}</div>
-                        <button type="button" id="laneBtn_${lane}" onclick="recordLaneTime(${lane}, '${originalIdx}', '${evConfig.evKey}')" ${isRecorded ? 'disabled' : ''}>
-                            ${isRecorded ? '✅ Tercatat' : 'Catat (Spasi)'}
-                        </button>
-                        <div class="key-hint" style="font-size:10px; color:#64748b; margin-top:4px;">Tekan [${lane}]</div>
-                    </div>`;
-            } else {
-                html += `
-                    <div class="lane-card" style="opacity:0.3; border-style:dashed;">
-                        <div class="lane-num">Lintasan ${lane}</div>
-                        <div class="lane-name">Kosong</div>
-                        <div class="lane-time">-</div>
-                    </div>`;
+
+        selectedHeats.forEach(heat => {
+            const assignMap = tempHeatData[heat];
+            for (let lane = 1; lane <= lanesCount; lane++) {
+                const p = assignMap[lane];
+                const slotKey = `${heat}_${lane}`;
+                if (p) {
+                    const originalIdx = p.id;
+                    const isRecorded = p.hasil && p.hasil[evConfig.evKey] != null;
+                    html += `
+                        <div class="lane-card ${isRecorded ? 'recorded' : ''}" id="laneCard_${slotKey}" data-heat="${heat}" data-lane="${lane}">
+                            <div class="lane-heat-tag">HEAT ${heat}</div>
+                            <div class="lane-num">Lintasan ${lane}</div>
+                            <div class="lane-name" title="${esc(p.nama)}">${esc(p.nama)}</div>
+                            <div class="lane-time" id="laneTime_${slotKey}">${isRecorded ? formatTimerWaktu(Number(p.hasil[evConfig.evKey])) : '00:00.000'}</div>
+                            <button type="button" id="laneBtn_${slotKey}" onclick="recordLaneTime(${heat}, ${lane}, '${originalIdx}', '${evConfig.evKey}')" ${isRecorded ? 'disabled' : ''}>
+                                ${isRecorded ? '✅ Tercatat' : (multiHeat ? `Catat H${heat}·L${lane}` : 'Catat (Spasi)')}
+                            </button>
+                            ${!multiHeat ? `<div class="key-hint" style="font-size:10px; color:#64748b; margin-top:4px;">Tekan [${lane}]</div>` : ''}
+                        </div>`;
+                } else {
+                    html += `
+                        <div class="lane-card" style="opacity:0.3; border-style:dashed;" data-heat="${heat}" data-lane="${lane}">
+                            <div class="lane-heat-tag">HEAT ${heat}</div>
+                            <div class="lane-num">Lintasan ${lane}</div>
+                            <div class="lane-name">Kosong</div>
+                            <div class="lane-time">-</div>
+                        </div>`;
+                }
             }
-        }
+        });
+
         grid.innerHTML = html;
     };
 
     window.startTimer = function() {
         if (timerRunning) return;
         timerRunning = true;
-        // Beep START hanya pada start baru (bukan saat melanjutkan setelah STOP).
-        // Hitungan waktu dimulai tepat saat bunyi terdengar, jadi waktu atlet tidak ikut menanggung jeda speaker.
-        const startDelayMs = (timerElapsed === 0) ? timerBeep('start', 0.02) : 0;
-        timerStartTime = performance.now() + startDelayMs - timerElapsed;
+        updateHeatChecksLockState();
+        timerStartTime = performance.now() - timerElapsed;
         document.getElementById('btnTimerStart').disabled = true;
         document.getElementById('btnTimerStop').disabled = false;
         document.getElementById('timerDisplay').classList.add('running');
         const tick = () => {
-            timerElapsed = Math.max(0, performance.now() - timerStartTime);
+            timerElapsed = performance.now() - timerStartTime;
             document.getElementById('timerDisplay').textContent = formatTimerWaktu(timerElapsed);
             timerRAF = requestAnimationFrame(tick);
         };
@@ -159,6 +222,7 @@
         if (!timerRunning) return;
         timerRunning = false;
         cancelAnimationFrame(timerRAF);
+        updateHeatChecksLockState();
         document.getElementById('btnTimerStart').disabled = false;
         document.getElementById('btnTimerStop').disabled = true;
         document.getElementById('timerDisplay').classList.remove('running');
@@ -174,42 +238,49 @@
         }
     };
 
-    window.recordLaneTime = function(lane, pesertaId, evKey) {
+    window.recordLaneTime = function(heat, lane, pesertaId, evKey) {
+        // Kompatibilitas jika dipanggil dengan 3 argumen (lane, pesertaId, evKey)
+        if (typeof pesertaId === 'string' && typeof evKey === 'undefined') {
+            evKey = lane;
+            pesertaId = heat;
+            const selected = getSelectedTimerHeats();
+            lane = heat;
+            heat = selected[0] || 1;
+        }
         if (!timerRunning && timerElapsed === 0) {
             alert('Timer belum berjalan! Klik START terlebih dahulu.');
             return;
         }
         const pIdx = idxById(pesertaId);
         if (pIdx < 0) { alert('Atlet ini sudah tidak ada di data (mungkin baru dihapus).'); return; }
-        // Kalau timer sudah di-STOP, pakai waktu saat berhenti (sebelumnya waktu terus bertambah)
-        const clickMs = Math.max(0, Math.round(timerRunning ? performance.now() - timerStartTime : timerElapsed));
-        timerBeep('lane');   // tanda waktu lintasan ini sudah dihentikan/dicatat
+        const clickMs = Math.round(timerRunning ? performance.now() - timerStartTime : timerElapsed);
         const timeStr = formatTimerWaktu(clickMs);
         if (!dataPeserta[pIdx].hasil) dataPeserta[pIdx].hasil = {};
         dataPeserta[pIdx].hasil[evKey] = clickMs;
         isDirty = true;
         saveData();
-        const card = document.getElementById(`laneCard_${lane}`);
-        const timeEl = document.getElementById(`laneTime_${lane}`);
-        const btn = document.getElementById(`laneBtn_${lane}`);
+
+        const slotKey = `${heat}_${lane}`;
+        const card = document.getElementById(`laneCard_${slotKey}`) || document.getElementById(`laneCard_${lane}`);
+        const timeEl = document.getElementById(`laneTime_${slotKey}`) || document.getElementById(`laneTime_${lane}`);
+        const btn = document.getElementById(`laneBtn_${slotKey}`) || document.getElementById(`laneBtn_${lane}`);
         if (card && timeEl && btn) {
             card.classList.add('recorded');
             timeEl.textContent = timeStr;
             btn.disabled = true;
             btn.textContent = '✅ Tercatat';
         }
+
         const log = document.getElementById('splitLog');
         if (log.innerHTML.includes('Belum ada')) log.innerHTML = '';
         const name = dataPeserta[pIdx].nama || 'Unknown';
-        log.innerHTML += `<div><span>Lane ${lane} - ${esc(name)}</span> <span class="split-time">${timeStr}</span></div>`;
+        log.innerHTML += `<div><span>H${heat} · Lane ${lane} - ${esc(name)}</span> <span class="split-time">${timeStr}</span></div>`;
         log.scrollTop = log.scrollHeight;
+
         setTimeout(() => {
-            const lanesCount = parseInt(document.getElementById('inpLanes').value) || 8;
-            let totalFilled = 0, totalRecorded = 0;
-            for (let i = 1; i <= lanesCount; i++) {
-                const b = document.getElementById(`laneBtn_${i}`);
-                if (b) { totalFilled++; if (b.disabled) totalRecorded++; }
-            }
+            const buttons = [...document.querySelectorAll('#laneGrid button[id^="laneBtn_"]')];
+            const totalFilled = buttons.length;
+            const totalRecorded = buttons.filter(b => b.disabled).length;
             if (totalFilled > 0 && totalRecorded === totalFilled) stopTimer();
         }, 50);
     };
@@ -224,14 +295,17 @@
             if (timerRunning) stopTimer();
             else startTimer();
         }
-        if (e.key >= '1' && e.key <= '9') {
-            const lane = parseInt(e.key);
-            const btn = document.getElementById(`laneBtn_${lane}`);
-            if (btn && !btn.disabled) btn.click();
-        }
-        if (e.key === '0') {
-            const btn = document.getElementById('laneBtn_10');
-            if (btn && !btn.disabled) btn.click();
+        const selectedHeats = getSelectedTimerHeats();
+        if (selectedHeats.length === 1) {
+            const activeHeat = selectedHeats[0];
+            if (e.key >= '1' && e.key <= '9') {
+                const lane = parseInt(e.key, 10);
+                const btn = document.getElementById(`laneBtn_${activeHeat}_${lane}`) || document.getElementById(`laneBtn_${lane}`);
+                if (btn && !btn.disabled) btn.click();
+            }
+            if (e.key === '0') {
+                const btn = document.getElementById(`laneBtn_${activeHeat}_10`) || document.getElementById('laneBtn_10');
+                if (btn && !btn.disabled) btn.click();
+            }
         }
     });
-
