@@ -11,6 +11,16 @@
     let timerKeyMap = {};
     const TIMER_KEY_ORDER = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
 
+    function getPatentKeyForSlot(heatNum, lane, lanesCount) {
+        const h = parseInt(heatNum, 10) || 1;
+        const l = parseInt(lane, 10) || 1;
+        const count = parseInt(lanesCount, 10) || 8;
+        const slotIndex = (h - 1) * count + (l - 1);
+        return slotIndex >= 0 && slotIndex < TIMER_KEY_ORDER.length
+            ? TIMER_KEY_ORDER[slotIndex]
+            : '';
+    }
+
     function setTimerFullscreenBody(enabled) {
         const timerView = document.getElementById('view-timer');
         const active = Boolean(enabled && timerView && timerView.classList.contains('active'));
@@ -196,24 +206,22 @@
         document.getElementById('splitLog').innerHTML = '<div style="color:#64748b; justify-content:center; font-style:italic;">Belum ada catatan waktu.</div>';
 
         const multiHeat = selectedHeats.length > 1;
-        let shortcutIdx = 0;
         let html = '';
 
         selectedHeats.forEach(heat => {
+            const heatNum = parseInt(heat, 10);
             const assignMap = tempHeatData[heat];
             for (let lane = 1; lane <= lanesCount; lane++) {
                 const p = assignMap[lane];
                 const slotKey = `${heat}_${lane}`;
+                const btnId = `laneBtn_${slotKey}`;
+                const keyChar = getPatentKeyForSlot(heatNum, lane, lanesCount);
+
                 if (p) {
                     const originalIdx = p.id;
                     const isRecorded = p.hasil && p.hasil[evConfig.evKey] != null;
-                    const btnId = `laneBtn_${slotKey}`;
-                    let keyBadge = '';
-                    if (shortcutIdx < TIMER_KEY_ORDER.length) {
-                        const keyChar = TIMER_KEY_ORDER[shortcutIdx++];
-                        timerKeyMap[keyChar] = btnId;
-                        keyBadge = `Tekan [${keyChar}]`;
-                    }
+                    if (keyChar && !isRecorded) timerKeyMap[keyChar] = btnId;
+                    const keyBadge = keyChar ? `Tekan [${keyChar}]` : '';
                     html += `
                         <div class="lane-card ${isRecorded ? 'recorded' : ''}" id="laneCard_${slotKey}" data-heat="${heat}" data-lane="${lane}">
                             <div class="lane-heat-tag">HEAT ${heat}</div>
@@ -226,12 +234,14 @@
                             ${keyBadge ? `<div class="key-hint">${keyBadge}</div>` : ''}
                         </div>`;
                 } else {
+                    const emptyBadge = keyChar ? `Slot [${keyChar}]` : '';
                     html += `
                         <div class="lane-card" style="opacity:0.3; border-style:dashed;" data-heat="${heat}" data-lane="${lane}">
                             <div class="lane-heat-tag">HEAT ${heat}</div>
                             <div class="lane-num">Lintasan ${lane}</div>
                             <div class="lane-name">Kosong</div>
                             <div class="lane-time">-</div>
+                            ${emptyBadge ? `<div class="key-hint">${emptyBadge}</div>` : ''}
                         </div>`;
                 }
             }
@@ -306,6 +316,12 @@
             timeEl.textContent = timeStr;
             btn.disabled = true;
             btn.textContent = '✅ Tercatat';
+        }
+
+        const lanesCount = parseInt(document.getElementById('inpLanes').value, 10) || 8;
+        const usedKey = getPatentKeyForSlot(heat, lane, lanesCount);
+        if (usedKey && timerKeyMap[usedKey] === (btn ? btn.id : `laneBtn_${slotKey}`)) {
+            delete timerKeyMap[usedKey];
         }
 
         const log = document.getElementById('splitLog');
