@@ -8,6 +8,32 @@
     let timerRAF = null;
     let tempHeatData = {};
     let tempHeatLabels = {};
+    let timerKeyMap = {};
+    const TIMER_KEY_ORDER = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
+
+    function setTimerFullscreenBody(enabled) {
+        const timerView = document.getElementById('view-timer');
+        const active = Boolean(enabled && timerView && timerView.classList.contains('active'));
+        document.body.classList.toggle('timer-fullscreen', active);
+        const btn = document.getElementById('btnTimerFullscreen');
+        if (btn) btn.textContent = active ? '🗗 Keluar Fullscreen' : '⛶ Fullscreen';
+    }
+
+    window.toggleTimerFullscreen = function() {
+        const next = !document.body.classList.contains('timer-fullscreen');
+        setTimerFullscreenBody(next);
+        if (next && document.documentElement.requestFullscreen && !document.fullscreenElement) {
+            document.documentElement.requestFullscreen().catch(() => {});
+        } else if (!next && document.fullscreenElement && document.exitFullscreen) {
+            document.exitFullscreen().catch(() => {});
+        }
+    };
+
+    document.addEventListener('fullscreenchange', () => {
+        if (!document.fullscreenElement && document.body.classList.contains('timer-fullscreen')) {
+            setTimerFullscreenBody(false);
+        }
+    });
 
     function getSelectedTimerHeats() {
         const box = document.getElementById('timerHeatChecks');
@@ -101,6 +127,7 @@
         if (selHeat) selHeat.innerHTML = '<option value="">-- Pilih Heat --</option>';
         const box = document.getElementById('timerHeatChecks');
         if (box) box.innerHTML = '';
+        timerKeyMap = {};
         document.getElementById('laneGrid').innerHTML = '';
         document.getElementById('splitLog').innerHTML = '<div style="color:#64748b; justify-content:center; font-style:italic;">Belum ada catatan waktu.</div>';
         resetTimer();
@@ -112,6 +139,7 @@
         const selHeat = document.getElementById('timerSelectHeat');
         tempHeatData = {};
         tempHeatLabels = {};
+        timerKeyMap = {};
 
         if (!evId) {
             if (selHeat) selHeat.innerHTML = '<option value="">-- Pilih Heat --</option>';
@@ -151,6 +179,8 @@
         const selectedHeats = getSelectedTimerHeats().filter(h => tempHeatData[h]);
         const grid = document.getElementById('laneGrid');
 
+        timerKeyMap = {};
+
         if (!evId || !selectedHeats.length) {
             grid.innerHTML = '';
             resetTimer();
@@ -166,6 +196,7 @@
         document.getElementById('splitLog').innerHTML = '<div style="color:#64748b; justify-content:center; font-style:italic;">Belum ada catatan waktu.</div>';
 
         const multiHeat = selectedHeats.length > 1;
+        let shortcutIdx = 0;
         let html = '';
 
         selectedHeats.forEach(heat => {
@@ -176,16 +207,23 @@
                 if (p) {
                     const originalIdx = p.id;
                     const isRecorded = p.hasil && p.hasil[evConfig.evKey] != null;
+                    const btnId = `laneBtn_${slotKey}`;
+                    let keyBadge = '';
+                    if (shortcutIdx < TIMER_KEY_ORDER.length) {
+                        const keyChar = TIMER_KEY_ORDER[shortcutIdx++];
+                        timerKeyMap[keyChar] = btnId;
+                        keyBadge = `Tekan [${keyChar}]`;
+                    }
                     html += `
                         <div class="lane-card ${isRecorded ? 'recorded' : ''}" id="laneCard_${slotKey}" data-heat="${heat}" data-lane="${lane}">
                             <div class="lane-heat-tag">HEAT ${heat}</div>
                             <div class="lane-num">Lintasan ${lane}</div>
                             <div class="lane-name" title="${esc(p.nama)}">${esc(p.nama)}</div>
                             <div class="lane-time" id="laneTime_${slotKey}">${isRecorded ? formatTimerWaktu(Number(p.hasil[evConfig.evKey])) : '00:00.000'}</div>
-                            <button type="button" id="laneBtn_${slotKey}" onclick="recordLaneTime(${heat}, ${lane}, '${originalIdx}', '${evConfig.evKey}')" ${isRecorded ? 'disabled' : ''}>
+                            <button type="button" id="${btnId}" onclick="recordLaneTime(${heat}, ${lane}, '${originalIdx}', '${evConfig.evKey}')" ${isRecorded ? 'disabled' : ''}>
                                 ${isRecorded ? '✅ Tercatat' : (multiHeat ? `Catat H${heat}·L${lane}` : 'Catat (Spasi)')}
                             </button>
-                            ${!multiHeat ? `<div class="key-hint" style="font-size:10px; color:#64748b; margin-top:4px;">Tekan [${lane}]</div>` : ''}
+                            ${keyBadge ? `<div class="key-hint">${keyBadge}</div>` : ''}
                         </div>`;
                 } else {
                     html += `
@@ -239,7 +277,6 @@
     };
 
     window.recordLaneTime = function(heat, lane, pesertaId, evKey) {
-        // Kompatibilitas jika dipanggil dengan 3 argumen (lane, pesertaId, evKey)
         if (typeof pesertaId === 'string' && typeof evKey === 'undefined') {
             evKey = lane;
             pesertaId = heat;
@@ -294,18 +331,14 @@
             e.preventDefault();
             if (timerRunning) stopTimer();
             else startTimer();
+            return;
         }
-        const selectedHeats = getSelectedTimerHeats();
-        if (selectedHeats.length === 1) {
-            const activeHeat = selectedHeats[0];
-            if (e.key >= '1' && e.key <= '9') {
-                const lane = parseInt(e.key, 10);
-                const btn = document.getElementById(`laneBtn_${activeHeat}_${lane}`) || document.getElementById(`laneBtn_${lane}`);
-                if (btn && !btn.disabled) btn.click();
-            }
-            if (e.key === '0') {
-                const btn = document.getElementById(`laneBtn_${activeHeat}_10`) || document.getElementById('laneBtn_10');
-                if (btn && !btn.disabled) btn.click();
+        const mappedBtnId = timerKeyMap[e.key];
+        if (mappedBtnId) {
+            const btn = document.getElementById(mappedBtnId);
+            if (btn && !btn.disabled) {
+                e.preventDefault();
+                btn.click();
             }
         }
     });
