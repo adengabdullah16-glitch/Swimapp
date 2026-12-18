@@ -152,16 +152,20 @@
         const evConfig = customEvents.find(e => String(e.id) === String(evId));
         if (!evConfig) return;
 
-        let validData = dataPeserta.filter(p => p[evConfig.evKey] && p.jk === evConfig.jk && hasValidTahun(p));
+        const validData = dataPeserta.filter(p => p[evConfig.evKey] && p.jk === evConfig.jk && hasValidTahun(p));
         const lanesCount = parseInt(document.getElementById('inpLanes').value, 10) || 8;
         const heats = distributeAthletesToHeats(validData, lanesCount);
+        const heatMaps = typeof applyManualHeatOverrides === 'function'
+            ? applyManualHeatOverrides(evConfig.evKey, heats, lanesCount)
+            : heats.map(chunk => {
+                const laneOrder = getLaneOrder(lanesCount);
+                const m = {};
+                for (let idx = 0; idx < chunk.length; idx++) m[laneOrder[idx]] = chunk[idx];
+                return m;
+            });
 
-        heats.forEach((chunk, hIdx) => {
-            let heatNum = hIdx + 1;
-            let laneOrder = getLaneOrder(lanesCount);
-            let assignMap = {};
-            for (let idx = 0; idx < chunk.length; idx++) assignMap[laneOrder[idx]] = chunk[idx];
-            tempHeatData[heatNum] = assignMap;
+        heatMaps.forEach((assignMap, hIdx) => {
+            tempHeatData[hIdx + 1] = assignMap;
         });
 
         renderHeatCheckboxes(heats, true);
