@@ -11,16 +11,6 @@
     let timerKeyMap = {};
     const TIMER_KEY_ORDER = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
 
-    function getPatentKeyForSlot(heatNum, lane, lanesCount) {
-        const h = parseInt(heatNum, 10) || 1;
-        const l = parseInt(lane, 10) || 1;
-        const count = parseInt(lanesCount, 10) || 8;
-        const slotIndex = (h - 1) * count + (l - 1);
-        return slotIndex >= 0 && slotIndex < TIMER_KEY_ORDER.length
-            ? TIMER_KEY_ORDER[slotIndex]
-            : '';
-    }
-
     function setTimerFullscreenBody(enabled) {
         const timerView = document.getElementById('view-timer');
         const active = Boolean(enabled && timerView && timerView.classList.contains('active'));
@@ -206,16 +196,17 @@
         document.getElementById('splitLog').innerHTML = '<div style="color:#64748b; justify-content:center; font-style:italic;">Belum ada catatan waktu.</div>';
 
         const multiHeat = selectedHeats.length > 1;
+        let slotIndex = 0;
         let html = '';
 
         selectedHeats.forEach(heat => {
-            const heatNum = parseInt(heat, 10);
             const assignMap = tempHeatData[heat];
             for (let lane = 1; lane <= lanesCount; lane++) {
                 const p = assignMap[lane];
                 const slotKey = `${heat}_${lane}`;
                 const btnId = `laneBtn_${slotKey}`;
-                const keyChar = getPatentKeyForSlot(heatNum, lane, lanesCount);
+                const keyChar = slotIndex < TIMER_KEY_ORDER.length ? TIMER_KEY_ORDER[slotIndex] : '';
+                slotIndex++;
 
                 if (p) {
                     const originalIdx = p.id;
@@ -318,11 +309,10 @@
             btn.textContent = '✅ Tercatat';
         }
 
-        const lanesCount = parseInt(document.getElementById('inpLanes').value, 10) || 8;
-        const usedKey = getPatentKeyForSlot(heat, lane, lanesCount);
-        if (usedKey && timerKeyMap[usedKey] === (btn ? btn.id : `laneBtn_${slotKey}`)) {
-            delete timerKeyMap[usedKey];
-        }
+        const targetBtnId = btn ? btn.id : `laneBtn_${slotKey}`;
+        Object.keys(timerKeyMap).forEach(k => {
+            if (timerKeyMap[k] === targetBtnId) delete timerKeyMap[k];
+        });
 
         const log = document.getElementById('splitLog');
         if (log.innerHTML.includes('Belum ada')) log.innerHTML = '';
