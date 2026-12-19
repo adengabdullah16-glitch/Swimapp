@@ -17,7 +17,64 @@ if (typeof window.getLaneOrder !== 'function') {
 }
 
 function normalizeClubKey(p) {
-    return String((p && p.klub) || '').trim().toUpperCase().replace(/\s+/g, ' ');
+    return String((p && p.klub) || '')
+        .toUpperCase()
+        .replace(/[^A-Z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function countHeatClashes(heats) {
+    let clashes = 0;
+    heats.forEach(heat => {
+        const seen = {};
+        heat.forEach(p => {
+            const k = normalizeClubKey(p);
+            if (!k) return;
+            seen[k] = (seen[k] || 0) + 1;
+            if (seen[k] > 1) clashes++;
+        });
+    });
+    return clashes;
+}
+
+function refineHeatsAntiClash(heats, maxIterations = 80) {
+    if (!Array.isArray(heats) || heats.length < 2) return heats;
+    let bestClashes = countHeatClashes(heats);
+    if (bestClashes === 0) return heats;
+
+    for (let iter = 0; iter < maxIterations; iter++) {
+        let improved = false;
+
+        for (let h1 = 0; h1 < heats.length; h1++) {
+            for (let i = 0; i < heats[h1].length; i++) {
+                for (let h2 = h1 + 1; h2 < heats.length; h2++) {
+                    for (let j = 0; j < heats[h2].length; j++) {
+                        const a = heats[h1][i];
+                        const b = heats[h2][j];
+                        if (normalizeClubKey(a) === normalizeClubKey(b)) continue;
+
+                        heats[h1][i] = b;
+                        heats[h2][j] = a;
+
+                        const nextClashes = countHeatClashes(heats);
+                        if (nextClashes < bestClashes) {
+                            bestClashes = nextClashes;
+                            improved = true;
+                            if (bestClashes === 0) return heats;
+                        } else {
+                            heats[h1][i] = a;
+                            heats[h2][j] = b;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!improved) break;
+    }
+
+    return heats;
 }
 
 function distributeGroupAntiClash(list, lanesCount) {
@@ -66,7 +123,7 @@ function distributeGroupAntiClash(list, lanesCount) {
         }
     });
 
-    return heats;
+    return refineHeatsAntiClash(heats);
 }
 
 window.distributeAthletesToHeats = function(athletes, lanesCount) {
@@ -126,4 +183,30 @@ window.applyManualHeatOverrides = function(evKey, heats, lanesCount) {
     });
 
     return maps;
+};
+
+window.findEventClubClashes = function(heatMaps, lanesCount) {
+    const count = parseInt(lanesCount, 10) || 8;
+    const clashes = [];
+    heatMaps.forEach((assignMap, hIdx) => {
+        const byClub = {};
+        for (let lane = 1; lane <= count; lane++) {
+            const p = assignMap && assignMap[lane];
+            if (!p) continue;
+            const key = normalizeClubKey(p);
+            if (!key) continue;
+            if (!byClub[key]) byClub[key] = [];
+            byClub[key].push({ lane, athlete: p });
+        }
+        Object.keys(byClub).forEach(key => {
+            if (byClub[key].length > 1) {
+                clashes.push({
+                    heatNum: hIdx + 1,
+                    club: byClub[key][0].athlete.klub || key,
+                    items: byClub[key]
+                });
+            }
+        });
+    });
+    return clashes;
 };
