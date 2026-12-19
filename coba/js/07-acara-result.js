@@ -1,25 +1,30 @@
 // Swimapp - Buku acara dan rekap result
     // ============================================================
-    // BUKU ACARA v16.3 — EDIT ACARA: 2 DROPDOWN + PENCARIAN
-    // Susunan heat diambil dari window.getEventHeatMaps (file anti-clash),
-    // sehingga Buku Acara, Edit Acara, dan Timer selalu sama.
+    // BUKU ACARA v16.2 — TANPA GARIS & DURASI GLOBAL + EDIT ACARA
     // ============================================================
-    let _editAcara = { ev: null, lanes: 8, heatMaps: [], labels: [], participants: [], unplaced: [], slots: [] };
+    let _editAcaraSnapshot = { evKey: '', heatMaps: [], lanesCount: 8, slots: [] };
 
-    function findEventByRef(ref) {
-        const r = String(ref);
-        return (customEvents || []).find(e => `${e.evKey}_${e.jk}` === r) || null;
+    function getEventHeatMaps(evConfig, lanesCount) {
+        const validData = (dataPeserta || []).filter(p => p && p.nama && p.nama.trim() !== '' && hasValidTahun(p));
+        const participants = validData.filter(p => p[evConfig.evKey] && p.jk === evConfig.jk);
+        const heats = distributeAthletesToHeats(participants, lanesCount);
+        const heatMaps = typeof applyManualHeatOverrides === 'function'
+            ? applyManualHeatOverrides(evConfig.evKey, heats, lanesCount)
+            : heats.map(chunk => {
+                const laneOrder = getLaneOrder(lanesCount);
+                const m = {};
+                for (let idx = 0; idx < chunk.length; idx++) m[laneOrder[idx]] = chunk[idx];
+                return m;
+            });
+        return { heats, heatMaps };
     }
 
-    function buildEditAcaraState(evConfig, lanesCount) {
-        const { heatMaps, labels, participants } = window.getEventHeatMaps(evConfig, lanesCount);
-        const placed = {};
+    function buildEditAcaraSlotItems(heatMaps, lanesCount) {
         const slots = [];
         heatMaps.forEach((assignMap, hIdx) => {
             const heatNum = hIdx + 1;
             for (let lane = 1; lane <= lanesCount; lane++) {
                 const p = assignMap && assignMap[lane];
-                if (p) placed[String(p.id)] = true;
                 slots.push({
                     key: `${heatNum}:${lane}`,
                     heatNum,
@@ -29,160 +34,78 @@
                 });
             }
         });
-        const unplaced = participants.filter(p => !placed[String(p.id)]);
-        return { ev: evConfig, lanes: lanesCount, heatMaps, labels, participants, unplaced, slots };
+        return slots;
     }
 
-    function parseSlotKey(k) {
-        if (String(k).startsWith('u:')) return { u: true, id: String(k).slice(2) };
-        const parts = String(k).split(':');
-        return { u: false, h: parseInt(parts[0], 10) - 1, l: parseInt(parts[1], 10) };
-    }
-
-    // Simulasi pemindahan/penukaran. Mengembalikan heatMaps baru, atau null jika tidak valid.
-    function applyMoveToMaps(state, srcKey, dstKey) {
-        const src = parseSlotKey(srcKey);
-        const dst = parseSlotKey(dstKey);
-        if (dst.u) return null;
-        const maps = state.heatMaps.map(m => Object.assign({}, m));
-        if (!maps[dst.h]) return null;
-        let srcAth;
-        if (src.u) srcAth = state.unplaced.find(p => String(p.id) === src.id);
-        else srcAth = maps[src.h] && maps[src.h][src.l];
-        if (!srcAth) return null;
-        if (!src.u && src.h === dst.h && src.l === dst.l) return null;
-        const dstAth = maps[dst.h][dst.l];
-        maps[dst.h][dst.l] = srcAth;
-        if (!src.u) {
-            if (dstAth) maps[src.h][src.l] = dstAth;
-            else delete maps[src.h][src.l];
-        }
-        return maps;
-    }
-
-    function slotPosText(s) { return `H${s.heatNum}·Ln${s.lane}`; }
-
-    function slotAthleteLabel(s) {
-        const nama = (s.athlete.nama || '').toUpperCase();
-        const klub = (s.athlete.klub || '-').toUpperCase();
-        return `${nama} (${klub})`;
-    }
-
-    function matchSlotQuery(s, q) {
-        if (!q) return true;
-        const nama = (s.athlete ? s.athlete.nama || '' : '').toUpperCase();
-        const klub = (s.athlete ? s.athlete.klub || '' : '').toUpperCase();
-        const pos = s.heatNum ? `H${s.heatNum} HEAT ${s.heatNum} LN ${s.lane} LINTASAN ${s.lane}` : '';
-        const extra = s.isEmpty ? ' KOSONG EMPTY' : '';
-        return nama.includes(q) || klub.includes(q) || (pos + extra).includes(q);
-    }
-
-    function renderEditAcaraDropdowns() {
+    function renderEditAcaraDropdowns(queryText = '') {
         const srcSelect = document.getElementById('editAcaraSource');
         const dstSelect = document.getElementById('editAcaraTarget');
         if (!srcSelect || !dstSelect) return;
 
-        const qs = String(document.getElementById('editAcaraSearch')?.value || '').trim().toUpperCase();
-        const qd = String(document.getElementById('editAcaraSearchTarget')?.value || '').trim().toUpperCase();
+        const q = String(queryText || '').trim().toUpperCase();
         const prevSrc = srcSelect.value;
         const prevDst = dstSelect.value;
 
-        // ---- Dropdown 1: atlet asal ----
-        const filledSlots = _editAcara.slots.filter(s => !s.isEmpty && matchSlotQuery(s, qs));
-        const unplacedItems = _editAcara.unplaced.filter(p => {
-            if (!qs) return true;
-            return (p.nama || '').toUpperCase().includes(qs) || (p.klub || '').toUpperCase().includes(qs) || 'BELUM TANPA LINTASAN'.includes(qs);
-        });
+        const filledSlots = _editAcaraSnapshot.slots.filter(s => !s.isEmpty);
+        const filteredFilled = q
+            ? filledSlots.filter(s => {
+                const nama = (s.athlete.nama || '').toUpperCase();
+                const klub = (s.athlete.klub || '').toUpperCase();
+                const pos = `H${s.heatNum} LN ${s.lane} LINTASAN ${s.lane}`;
+                return nama.includes(q) || klub.includes(q) || pos.includes(q);
+            })
+            : filledSlots;
 
-        let srcHtml = '';
-        if (filledSlots.length) {
-            srcHtml += filledSlots.map(s => `<option value="${s.key}">${esc(slotAthleteLabel(s))} — ${slotPosText(s)}</option>`).join('');
+        if (!filteredFilled.length) {
+            srcSelect.innerHTML = '<option value="">-- Atlet tidak ditemukan --</option>';
+        } else {
+            srcSelect.innerHTML = filteredFilled.map(s => {
+                const nama = (s.athlete.nama || '').toUpperCase();
+                const klub = (s.athlete.klub || '-').toUpperCase();
+                return `<option value="${s.key}">${esc(nama)} (${esc(klub)}) — H${s.heatNum}·Ln${s.lane}</option>`;
+            }).join('');
+            if (prevSrc && filteredFilled.some(s => s.key === prevSrc)) {
+                srcSelect.value = prevSrc;
+            }
         }
-        if (unplacedItems.length) {
-            srcHtml += `<optgroup label="Belum punya lintasan">` + unplacedItems.map(p => {
-                const nama = (p.nama || '').toUpperCase();
-                const klub = (p.klub || '-').toUpperCase();
-                return `<option value="u:${esc(String(p.id))}">${esc(nama)} (${esc(klub)}) — tanpa lintasan</option>`;
-            }).join('') + `</optgroup>`;
-        }
-        srcSelect.innerHTML = srcHtml || '<option value="">-- Atlet tidak ditemukan --</option>';
-        if (prevSrc && [...srcSelect.options].some(o => o.value === prevSrc)) srcSelect.value = prevSrc;
 
-        // ---- Dropdown 2: atlet tujuan (swap) atau lintasan kosong ----
         const activeSrcKey = srcSelect.value;
-        const targetSlots = _editAcara.slots.filter(s => s.key !== activeSrcKey && matchSlotQuery(s, qd));
+        const targetSlots = _editAcaraSnapshot.slots.filter(s => s.key !== activeSrcKey);
 
-        const athleteTargets = targetSlots.filter(s => !s.isEmpty)
-            .map(s => `<option value="${s.key}">⇄ Tukar: ${esc(slotAthleteLabel(s))} — ${slotPosText(s)}</option>`);
-        const emptyTargets = targetSlots.filter(s => s.isEmpty)
+        const athleteTargets = targetSlots
+            .filter(s => !s.isEmpty)
+            .map(s => {
+                const nama = (s.athlete.nama || '').toUpperCase();
+                const klub = (s.athlete.klub || '-').toUpperCase();
+                return `<option value="${s.key}">⇄ Tukar: ${esc(nama)} (${esc(klub)}) — H${s.heatNum}·Ln${s.lane}</option>`;
+            });
+
+        const emptyTargets = targetSlots
+            .filter(s => s.isEmpty)
             .map(s => `<option value="${s.key}">◻ Kosong: H${s.heatNum} · Lintasan ${s.lane}</option>`);
 
         dstSelect.innerHTML = [...athleteTargets, ...emptyTargets].join('') || '<option value="">-- Tidak ada target --</option>';
-        if (prevDst && [...dstSelect.options].some(o => o.value === prevDst)) dstSelect.value = prevDst;
-
-        const btnClear = document.getElementById('btnEditAcaraClear');
-        if (btnClear) btnClear.disabled = !srcSelect.value || String(srcSelect.value).startsWith('u:');
-
-        updateEditAcaraPreview();
+        if (prevDst && [...dstSelect.options].some(o => o.value === prevDst)) {
+            dstSelect.value = prevDst;
+        }
     }
 
-    function updateEditAcaraPreview() {
-        const box = document.getElementById('editAcaraPreview');
-        const btn = document.getElementById('btnEditAcaraSwap');
-        if (!box) return;
-        const srcVal = document.getElementById('editAcaraSource')?.value;
-        const dstVal = document.getElementById('editAcaraTarget')?.value;
-        const lanes = _editAcara.lanes;
+    window.filterEditAcaraSource = function(val) {
+        renderEditAcaraDropdowns(val);
+    };
 
-        const before = window.findEventClubClashes(_editAcara.heatMaps, lanes).length;
-        const maps = srcVal && dstVal ? applyMoveToMaps(_editAcara, srcVal, dstVal) : null;
-        if (btn) btn.disabled = !maps;
-
-        if (!maps) {
-            box.style.display = 'none';
-            box.innerHTML = '';
-            return;
-        }
-
-        const afterList = window.findEventClubClashes(maps, lanes);
-        const after = afterList.length;
-        let color = '#334155', bg = '#f1f5f9', border = '#cbd5e1', text;
-        if (after === 0 && before === 0) { color = '#065f46'; bg = '#ecfdf5'; border = '#a7f3d0'; text = '✅ Setelah swap: tetap tidak ada bentrok klub.'; }
-        else if (after === 0) { color = '#065f46'; bg = '#ecfdf5'; border = '#a7f3d0'; text = `✅ Setelah swap: bentrok klub ${before} → 0.`; }
-        else if (after > before) { color = '#991b1b'; bg = '#fef2f2'; border = '#fecaca'; text = `⚠️ Setelah swap bentrok klub bertambah: ${before} → ${after}. ${afterList.map(c => `Heat ${c.heatNum} (${esc(c.club)}: ${c.items.map(i => 'Ln ' + i.lane).join(', ')})`).join(' • ')}`; }
-        else if (after < before) { color = '#92400e'; bg = '#fffbeb'; border = '#fde68a'; text = `Bentrok klub berkurang: ${before} → ${after}.`; }
-        else { color = '#92400e'; bg = '#fffbeb'; border = '#fde68a'; text = `Bentrok klub tidak berubah: ${after}.`; }
-
-        // peringatan beda group
-        const src = parseSlotKey(srcVal), dst = parseSlotKey(dstVal);
-        const warns = [];
-        const labelOf = h => (_editAcara.labels[h] || '');
-        const groupOf = p => (typeof getGroupLabel === 'function' ? getGroupLabel(p) : '');
-        const movedToDst = src.u ? _editAcara.unplaced.find(p => String(p.id) === src.id) : _editAcara.heatMaps[src.h]?.[src.l];
-        const movedToSrc = src.u ? null : _editAcara.heatMaps[dst.h]?.[dst.l];
-        if (movedToDst && labelOf(dst.h) && groupOf(movedToDst) !== labelOf(dst.h)) {
-            warns.push(`${esc((movedToDst.nama || '').toUpperCase())} (group ${esc(groupName(groupOf(movedToDst)))}) masuk heat group ${esc(groupName(labelOf(dst.h)))}`);
-        }
-        if (movedToSrc && labelOf(src.h) && groupOf(movedToSrc) !== labelOf(src.h)) {
-            warns.push(`${esc((movedToSrc.nama || '').toUpperCase())} (group ${esc(groupName(groupOf(movedToSrc)))}) masuk heat group ${esc(groupName(labelOf(src.h)))}`);
-        }
-        const warnHtml = warns.length ? `<div style="margin-top:6px;color:#92400e;">ℹ️ Beda group: ${warns.join('; ')}.</div>` : '';
-        box.style.cssText = `display:block;background:${bg};border:1px solid ${border};color:${color};padding:8px 12px;border-radius:8px;font-size:12px;font-weight:700;margin-top:4px;`;
-        box.innerHTML = text + warnHtml;
-    }
-
-    window.filterEditAcaraSource = function() { renderEditAcaraDropdowns(); };
-    window.renderEditAcaraDropdowns = renderEditAcaraDropdowns;
-    window.updateEditAcaraPreview = updateEditAcaraPreview;
-
-    window.openEditAcaraModal = function(ref) {
+    window.openEditAcaraModal = function(evKey) {
         if (!Array.isArray(customEvents) || customEvents.length === 0) return;
-        const evConfig = findEventByRef(ref);
-        if (!evConfig) { if (typeof showToast === 'function') showToast('Acara tidak ditemukan.', 'error', 2500); return; }
+        const evConfig = customEvents.find(e => e.evKey === evKey) || customEvents[0];
         const lanesCount = parseInt(document.getElementById('inpLanes')?.value, 10) || 8;
-        _editAcara = buildEditAcaraState(evConfig, lanesCount);
+        const { heatMaps } = getEventHeatMaps(evConfig, lanesCount);
+        const slots = buildEditAcaraSlotItems(heatMaps, lanesCount);
+        _editAcaraSnapshot = { evKey: evConfig.evKey, heatMaps, lanesCount, slots };
 
-        const clashes = window.findEventClubClashes(_editAcara.heatMaps, lanesCount);
+        const clashes = typeof window.findEventClubClashes === 'function'
+            ? window.findEventClubClashes(heatMaps, lanesCount)
+            : [];
+
         const clashHtml = clashes.length
             ? `<div style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:8px 12px;border-radius:8px;font-size:12px;font-weight:700;margin-bottom:12px;">
                 ⚠️ Terdeteksi ${clashes.length} bentrok klub: ${clashes.map(c => `Heat ${c.heatNum} (${esc(c.club)}: ${c.items.map(i => 'Ln ' + i.lane).join(', ')})`).join(' • ')}
@@ -199,11 +122,6 @@
             document.body.appendChild(modal);
         }
 
-        const selStyle = 'padding:10px;border:1.5px solid #cbd5e1;border-radius:8px;font-weight:700;';
-        const resetBtn = window.hasHeatLayoutOverride(evConfig)
-            ? `<button type="button" class="cancel" onclick="resetEditAcaraToAuto()">↺ Reset ke Otomatis</button>`
-            : '';
-
         modal.innerHTML = `
             <div class="modal-card">
                 <div class="modal-head">
@@ -214,30 +132,24 @@
                     ${clashHtml}
                     <div class="dash-input-group">
                         <label>Cari Atlet Asal (Nama / Klub / Heat / Lintasan)</label>
-                        <input type="text" id="editAcaraSearch" placeholder="Ketik nama atlet atau klub..." oninput="renderEditAcaraDropdowns()">
+                        <input type="text" id="editAcaraSearch" placeholder="Ketik nama atlet atau klub..." oninput="filterEditAcaraSource(this.value)">
                     </div>
                     <div class="dash-input-group">
                         <label>1. Atlet Asal</label>
-                        <select id="editAcaraSource" onchange="renderEditAcaraDropdowns()" style="${selStyle}"></select>
-                    </div>
-                    <div class="dash-input-group">
-                        <label>Cari Atlet / Lintasan Tujuan</label>
-                        <input type="text" id="editAcaraSearchTarget" placeholder="Nama, klub, H2, atau 'kosong'..." oninput="renderEditAcaraDropdowns()">
+                        <select id="editAcaraSource" onchange="renderEditAcaraDropdowns(document.getElementById('editAcaraSearch')?.value || '')" style="padding:10px;border:1.5px solid #cbd5e1;border-radius:8px;font-weight:700;"></select>
                     </div>
                     <div class="dash-input-group">
                         <label>2. Swap Ke Atlet / Lintasan Kosong</label>
-                        <select id="editAcaraTarget" onchange="updateEditAcaraPreview()" style="${selStyle}"></select>
+                        <select id="editAcaraTarget" style="padding:10px;border:1.5px solid #cbd5e1;border-radius:8px;font-weight:700;"></select>
                     </div>
-                    <div id="editAcaraPreview" style="display:none;"></div>
                 </div>
                 <div class="modal-actions">
-                    ${resetBtn}
-                    <button type="button" class="cancel" id="btnEditAcaraClear" onclick="clearEditAcaraSlot()">Kosongkan Slot Asal</button>
-                    <button type="button" class="save" id="btnEditAcaraSwap" onclick="applyEditAcaraSwap()">Swap Sekarang</button>
+                    <button type="button" class="cancel" onclick="clearEditAcaraSlot()">Kosongkan Slot Asal</button>
+                    <button type="button" class="save" onclick="applyEditAcaraSwap()">Swap Sekarang</button>
                 </div>
             </div>`;
         modal.classList.add('show');
-        renderEditAcaraDropdowns();
+        renderEditAcaraDropdowns('');
     };
 
     window.closeEditAcaraModal = function() {
@@ -245,47 +157,89 @@
         if (modal) modal.classList.remove('show');
     };
 
-    function commitEditAcara(maps, toastMsg, toastIcon) {
-        window.saveHeatLayoutOverride(_editAcara.ev, maps, _editAcara.labels, _editAcara.lanes, _editAcara.participants);
-        isDirty = true;
-        if (typeof saveData === 'function') saveData();
-        closeEditAcaraModal();
-        renderBukuAcara();
-        if (typeof showToast === 'function') showToast(toastMsg, 'success', 2500);
+    function ensureOverrideSlot(evKey, heatNum, laneNum) {
+        window.manualHeatOverrides = window.manualHeatOverrides || {};
+        if (!window.manualHeatOverrides[evKey]) window.manualHeatOverrides[evKey] = {};
+        if (!window.manualHeatOverrides[evKey][heatNum]) window.manualHeatOverrides[evKey][heatNum] = {};
+        return window.manualHeatOverrides[evKey][heatNum];
     }
 
     window.applyEditAcaraSwap = function() {
+        const evKey = _editAcaraSnapshot.evKey;
+        const heatMaps = _editAcaraSnapshot.heatMaps || [];
         const srcVal = document.getElementById('editAcaraSource')?.value;
         const dstVal = document.getElementById('editAcaraTarget')?.value;
-        if (!_editAcara.ev || !srcVal || !dstVal || srcVal === dstVal) return;
-        const maps = applyMoveToMaps(_editAcara, srcVal, dstVal);
-        if (!maps) return;
-        commitEditAcara(maps, '✅ Swap acara berhasil disimpan.');
-    };
 
-    window.clearEditAcaraSlot = function() {
-        const srcVal = document.getElementById('editAcaraSource')?.value;
-        if (!_editAcara.ev || !srcVal) return;
-        const src = parseSlotKey(srcVal);
-        if (src.u) return;
-        const maps = _editAcara.heatMaps.map(m => Object.assign({}, m));
-        if (!maps[src.h] || !maps[src.h][src.l]) return;
-        delete maps[src.h][src.l];
-        commitEditAcara(maps, '🗑️ Atlet dikeluarkan dari slot. Bisa ditempatkan lagi lewat dropdown Atlet Asal.');
-    };
+        if (!evKey || !srcVal || !dstVal) {
+            if (typeof showToast === 'function') showToast('⚠️ Pilih atlet asal dan target swap dulu.', 'error', 2500);
+            return;
+        }
+        if (srcVal === dstVal) {
+            if (typeof showToast === 'function') showToast('⚠️ Atlet asal dan target tidak boleh sama.', 'error', 2500);
+            return;
+        }
 
-    window.resetEditAcaraToAuto = async function() {
-        if (!_editAcara.ev) return;
-        const ok = typeof uiConfirm === 'function'
-            ? await uiConfirm('Kembalikan susunan heat acara ini ke pembagian otomatis? Semua edit manual acara ini akan hilang.', '↺ Reset ke otomatis')
-            : confirm('Kembalikan susunan heat ke otomatis?');
-        if (!ok) return;
-        window.clearHeatLayoutOverride(_editAcara.ev);
+        const [srcHeatStr, srcLaneStr] = srcVal.split(':');
+        const [dstHeatStr, dstLaneStr] = dstVal.split(':');
+        const srcHeat = parseInt(srcHeatStr, 10);
+        const srcLane = parseInt(srcLaneStr, 10);
+        const dstHeat = parseInt(dstHeatStr, 10);
+        const dstLane = parseInt(dstLaneStr, 10);
+
+        const srcAthlete = heatMaps[srcHeat - 1]?.[srcLane];
+        const dstAthlete = heatMaps[dstHeat - 1]?.[dstLane];
+        if (!srcAthlete) {
+            if (typeof showToast === 'function') showToast('⚠️ Data atlet asal tidak ditemukan.', 'error', 2500);
+            return;
+        }
+
+        const srcMap = ensureOverrideSlot(evKey, srcHeat, srcLane);
+        const dstMap = ensureOverrideSlot(evKey, dstHeat, dstLane);
+
+        if (dstAthlete) {
+            dstMap[dstLane] = String(srcAthlete.id);
+            srcMap[srcLane] = String(dstAthlete.id);
+        } else {
+            dstMap[dstLane] = String(srcAthlete.id);
+            srcMap[srcLane] = '';
+        }
+
+        Object.keys(window.manualHeatOverrides[evKey]).forEach(hKey => {
+            const hNum = parseInt(hKey, 10);
+            if (hNum === dstHeat) return;
+            const laneObj = window.manualHeatOverrides[evKey][hKey];
+            Object.keys(laneObj).forEach(lKey => {
+                if (String(laneObj[lKey]) === String(srcAthlete.id) && !(hNum === srcHeat && parseInt(lKey, 10) === srcLane)) {
+                    laneObj[lKey] = '';
+                }
+            });
+        });
+
         isDirty = true;
         if (typeof saveData === 'function') saveData();
         closeEditAcaraModal();
         renderBukuAcara();
-        if (typeof showToast === 'function') showToast('↺ Susunan heat dikembalikan ke otomatis.', 'success', 2500);
+        if (typeof showToast === 'function') {
+            showToast(`✅ Swap H${srcHeat}·L${srcLane} ↔ H${dstHeat}·L${dstLane} tersimpan.`, 'success', 2500);
+        }
+    };
+
+    window.clearEditAcaraSlot = function() {
+        const evKey = _editAcaraSnapshot.evKey;
+        const srcVal = document.getElementById('editAcaraSource')?.value;
+        if (!evKey || !srcVal) return;
+
+        const [srcHeatStr, srcLaneStr] = srcVal.split(':');
+        const srcHeat = parseInt(srcHeatStr, 10);
+        const srcLane = parseInt(srcLaneStr, 10);
+        const srcMap = ensureOverrideSlot(evKey, srcHeat, srcLane);
+        srcMap[srcLane] = '';
+
+        isDirty = true;
+        if (typeof saveData === 'function') saveData();
+        closeEditAcaraModal();
+        renderBukuAcara();
+        if (typeof showToast === 'function') showToast('🗑️ Slot asal dikosongkan.', 'success', 2000);
     };
 
     function renderBukuAcara() {
@@ -344,14 +298,22 @@
         const sortedEvents = [...customEvents].sort((a, b) => parseInt(a.title, 10) - parseInt(b.title));
 
         sortedEvents.forEach(evConfig => {
+            const participants = validData.filter(p => p[evConfig.evKey] && p.jk === evConfig.jk);
+            if (participants.length === 0) return;
             const showEvent = selectedGender === 'ALL' || evConfig.jk === selectedGender;
             let titleShown = false;
 
-            const { heats, heatMaps } = window.getEventHeatMaps(evConfig, lanesCount);
-            if (heatMaps.length === 0) return;
-
             const autoDesc = getAutoDescription(evConfig.evKey, evConfig.jk);
             const eventName = `${evConfig.title} - ${autoDesc}`;
+            const heats = distributeAthletesToHeats(participants, lanesCount);
+            const heatMaps = typeof applyManualHeatOverrides === 'function'
+                ? applyManualHeatOverrides(evConfig.evKey, heats, lanesCount)
+                : heats.map(chunk => {
+                    const laneOrder = getLaneOrder(lanesCount);
+                    const m = {};
+                    for (let idx = 0; idx < chunk.length; idx++) m[laneOrder[idx]] = chunk[idx];
+                    return m;
+                });
             const totalHeats = heatMaps.length;
             const estimasiMenitPerHeat = getEstimasiMenit(evConfig.evKey);
 
@@ -376,11 +338,10 @@
                 const jamHtml = showJamHeat ? `<span class="heat-text-jam">${jamMulaiStr}</span>` : '';
                 const isFirstHeatForEvent = !titleShown;
                 titleShown = true;
-                const eventRef = `${evConfig.evKey}_${evConfig.jk}`;
                 const eventTitleHtml = isFirstHeatForEvent
                     ? `<div class="heat-event-title" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
                         <span>${eventName.toUpperCase()}</span>
-                        <button type="button" class="btn btn-outline btn-xs no-print" onclick="openEditAcaraModal('${esc(eventRef)}')">✏️ Edit Acara</button>
+                        <button type="button" class="btn btn-outline btn-xs no-print" onclick="openEditAcaraModal('${esc(evConfig.evKey)}')">✏️ Edit Acara</button>
                        </div>`
                     : '';
 
