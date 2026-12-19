@@ -2,7 +2,7 @@
     // ============================================================
     // BUKU ACARA v16.2 — TANPA GARIS & DURASI GLOBAL + EDIT ACARA
     // ============================================================
-    let _editAcaraSnapshot = { evKey: '', heatMaps: [], lanesCount: 8 };
+    let _editAcaraSnapshot = { evKey: '', heatMaps: [], lanesCount: 8, slots: [] };
 
     function getEventHeatMaps(evConfig, lanesCount) {
         const validData = (dataPeserta || []).filter(p => p && p.nama && p.nama.trim() !== '' && hasValidTahun(p));
@@ -19,12 +19,88 @@
         return { heats, heatMaps };
     }
 
+    function buildEditAcaraSlotItems(heatMaps, lanesCount) {
+        const slots = [];
+        heatMaps.forEach((assignMap, hIdx) => {
+            const heatNum = hIdx + 1;
+            for (let lane = 1; lane <= lanesCount; lane++) {
+                const p = assignMap && assignMap[lane];
+                slots.push({
+                    key: `${heatNum}:${lane}`,
+                    heatNum,
+                    lane,
+                    athlete: p || null,
+                    isEmpty: !p
+                });
+            }
+        });
+        return slots;
+    }
+
+    function renderEditAcaraDropdowns(queryText = '') {
+        const srcSelect = document.getElementById('editAcaraSource');
+        const dstSelect = document.getElementById('editAcaraTarget');
+        if (!srcSelect || !dstSelect) return;
+
+        const q = String(queryText || '').trim().toUpperCase();
+        const prevSrc = srcSelect.value;
+        const prevDst = dstSelect.value;
+
+        const filledSlots = _editAcaraSnapshot.slots.filter(s => !s.isEmpty);
+        const filteredFilled = q
+            ? filledSlots.filter(s => {
+                const nama = (s.athlete.nama || '').toUpperCase();
+                const klub = (s.athlete.klub || '').toUpperCase();
+                const pos = `H${s.heatNum} LN ${s.lane} LINTASAN ${s.lane}`;
+                return nama.includes(q) || klub.includes(q) || pos.includes(q);
+            })
+            : filledSlots;
+
+        if (!filteredFilled.length) {
+            srcSelect.innerHTML = '<option value="">-- Atlet tidak ditemukan --</option>';
+        } else {
+            srcSelect.innerHTML = filteredFilled.map(s => {
+                const nama = (s.athlete.nama || '').toUpperCase();
+                const klub = (s.athlete.klub || '-').toUpperCase();
+                return `<option value="${s.key}">${esc(nama)} (${esc(klub)}) — H${s.heatNum}·Ln${s.lane}</option>`;
+            }).join('');
+            if (prevSrc && filteredFilled.some(s => s.key === prevSrc)) {
+                srcSelect.value = prevSrc;
+            }
+        }
+
+        const activeSrcKey = srcSelect.value;
+        const targetSlots = _editAcaraSnapshot.slots.filter(s => s.key !== activeSrcKey);
+
+        const athleteTargets = targetSlots
+            .filter(s => !s.isEmpty)
+            .map(s => {
+                const nama = (s.athlete.nama || '').toUpperCase();
+                const klub = (s.athlete.klub || '-').toUpperCase();
+                return `<option value="${s.key}">⇄ Tukar: ${esc(nama)} (${esc(klub)}) — H${s.heatNum}·Ln${s.lane}</option>`;
+            });
+
+        const emptyTargets = targetSlots
+            .filter(s => s.isEmpty)
+            .map(s => `<option value="${s.key}">◻ Kosong: H${s.heatNum} · Lintasan ${s.lane}</option>`);
+
+        dstSelect.innerHTML = [...athleteTargets, ...emptyTargets].join('') || '<option value="">-- Tidak ada target --</option>';
+        if (prevDst && [...dstSelect.options].some(o => o.value === prevDst)) {
+            dstSelect.value = prevDst;
+        }
+    }
+
+    window.filterEditAcaraSource = function(val) {
+        renderEditAcaraDropdowns(val);
+    };
+
     window.openEditAcaraModal = function(evKey) {
         if (!Array.isArray(customEvents) || customEvents.length === 0) return;
         const evConfig = customEvents.find(e => e.evKey === evKey) || customEvents[0];
         const lanesCount = parseInt(document.getElementById('inpLanes')?.value, 10) || 8;
         const { heatMaps } = getEventHeatMaps(evConfig, lanesCount);
-        _editAcaraSnapshot = { evKey: evConfig.evKey, heatMaps, lanesCount };
+        const slots = buildEditAcaraSlotItems(heatMaps, lanesCount);
+        _editAcaraSnapshot = { evKey: evConfig.evKey, heatMaps, lanesCount, slots };
 
         const clashes = typeof window.findEventClubClashes === 'function'
             ? window.findEventClubClashes(heatMaps, lanesCount)
@@ -37,27 +113,6 @@
             : `<div style="background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;padding:8px 12px;border-radius:8px;font-size:12px;font-weight:700;margin-bottom:12px;">
                 ✅ Tidak ada bentrok klub di acara ini.
                </div>`;
-
-        const athleteOptions = [];
-        heatMaps.forEach((assignMap, hIdx) => {
-            const heatNum = hIdx + 1;
-            for (let lane = 1; lane <= lanesCount; lane++) {
-                const p = assignMap && assignMap[lane];
-                if (!p) continue;
-                const val = `${heatNum}:${lane}`;
-                athleteOptions.push(
-                    `<option value="${val}">H${heatNum} · Ln ${lane} — ${esc((p.nama || '').toUpperCase())} (${esc((p.klub || '-').toUpperCase())})</option>`
-                );
-            }
-        });
-
-        const heatOptions = heatMaps.map((_, hIdx) => {
-            const hn = hIdx + 1;
-            return `<option value="${hn}">HEAT ${String(hn).padStart(2, '0')}</option>`;
-        }).join('');
-
-        const laneOptions = Array.from({ length: lanesCount }, (_, i) => i + 1)
-            .map(l => `<option value="${l}">Lintasan ${l}</option>`).join('');
 
         let modal = document.getElementById('modalEditAcara');
         if (!modal) {
@@ -76,39 +131,25 @@
                 <div class="modal-body">
                     ${clashHtml}
                     <div class="dash-input-group">
-                        <label>Pilih Atlet Asal (Heat · Lintasan)</label>
-                        <select id="editAcaraSource" style="padding:10px;border:1.5px solid #cbd5e1;border-radius:8px;font-weight:700;">
-                            ${athleteOptions.length ? athleteOptions.join('') : '<option value="">-- Tidak ada atlet --</option>'}
-                        </select>
-                    </div>
-                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;">
-                        <div class="dash-input-group" style="margin:0;">
-                            <label>Heat Tujuan</label>
-                            <select id="editAcaraTargetHeat" style="padding:10px;border:1.5px solid #cbd5e1;border-radius:8px;font-weight:700;">
-                                ${heatOptions}
-                            </select>
-                        </div>
-                        <div class="dash-input-group" style="margin:0;">
-                            <label>Lintasan Tujuan</label>
-                            <select id="editAcaraTargetLane" style="padding:10px;border:1.5px solid #cbd5e1;border-radius:8px;font-weight:700;">
-                                ${laneOptions}
-                            </select>
-                        </div>
+                        <label>Cari Atlet Asal (Nama / Klub / Heat / Lintasan)</label>
+                        <input type="text" id="editAcaraSearch" placeholder="Ketik nama atlet atau klub..." oninput="filterEditAcaraSource(this.value)">
                     </div>
                     <div class="dash-input-group">
-                        <label>Mode Jika Slot Tujuan Terisi</label>
-                        <select id="editAcaraMode" style="padding:10px;border:1.5px solid #cbd5e1;border-radius:8px;font-weight:700;">
-                            <option value="swap">Tukar (Swap) posisi dengan atlet tujuan</option>
-                            <option value="move">Pindah / Timpa slot tujuan</option>
-                        </select>
+                        <label>1. Atlet Asal</label>
+                        <select id="editAcaraSource" onchange="renderEditAcaraDropdowns(document.getElementById('editAcaraSearch')?.value || '')" style="padding:10px;border:1.5px solid #cbd5e1;border-radius:8px;font-weight:700;"></select>
+                    </div>
+                    <div class="dash-input-group">
+                        <label>2. Swap Ke Atlet / Lintasan Kosong</label>
+                        <select id="editAcaraTarget" style="padding:10px;border:1.5px solid #cbd5e1;border-radius:8px;font-weight:700;"></select>
                     </div>
                 </div>
                 <div class="modal-actions">
                     <button type="button" class="cancel" onclick="clearEditAcaraSlot()">Kosongkan Slot Asal</button>
-                    <button type="button" class="save" onclick="applyEditAcaraMove()">Simpan Perubahan</button>
+                    <button type="button" class="save" onclick="applyEditAcaraSwap()">Swap Sekarang</button>
                 </div>
             </div>`;
         modal.classList.add('show');
+        renderEditAcaraDropdowns('');
     };
 
     window.closeEditAcaraModal = function() {
@@ -123,18 +164,19 @@
         return window.manualHeatOverrides[evKey][heatNum];
     }
 
-    window.applyEditAcaraMove = function() {
+    window.applyEditAcaraSwap = function() {
         const evKey = _editAcaraSnapshot.evKey;
         const heatMaps = _editAcaraSnapshot.heatMaps;
         const srcVal = document.getElementById('editAcaraSource')?.value;
-        if (!evKey || !srcVal) return;
+        const dstVal = document.getElementById('editAcaraTarget')?.value;
+        if (!evKey || !srcVal || !dstVal || srcVal === dstVal) return;
 
         const [srcHeatStr, srcLaneStr] = srcVal.split(':');
+        const [dstHeatStr, dstLaneStr] = dstVal.split(':');
         const srcHeat = parseInt(srcHeatStr, 10);
         const srcLane = parseInt(srcLaneStr, 10);
-        const dstHeat = parseInt(document.getElementById('editAcaraTargetHeat')?.value, 10);
-        const dstLane = parseInt(document.getElementById('editAcaraTargetLane')?.value, 10);
-        const mode = document.getElementById('editAcaraMode')?.value || 'swap';
+        const dstHeat = parseInt(dstHeatStr, 10);
+        const dstLane = parseInt(dstLaneStr, 10);
 
         const srcAthlete = heatMaps[srcHeat - 1]?.[srcLane];
         const dstAthlete = heatMaps[dstHeat - 1]?.[dstLane];
@@ -143,21 +185,19 @@
         const srcMap = ensureOverrideSlot(evKey, srcHeat, srcLane);
         const dstMap = ensureOverrideSlot(evKey, dstHeat, dstLane);
 
-        if (mode === 'swap' && dstAthlete) {
+        if (dstAthlete) {
             dstMap[dstLane] = srcAthlete.id;
             srcMap[srcLane] = dstAthlete.id;
         } else {
             dstMap[dstLane] = srcAthlete.id;
-            if (!(srcHeat === dstHeat && srcLane === dstLane)) {
-                srcMap[srcLane] = '';
-            }
+            srcMap[srcLane] = '';
         }
 
         isDirty = true;
         if (typeof saveData === 'function') saveData();
         closeEditAcaraModal();
         renderBukuAcara();
-        if (typeof showToast === 'function') showToast('✅ Susunan acara diperbarui.', 'success', 2500);
+        if (typeof showToast === 'function') showToast('✅ Swap acara berhasil disimpan.', 'success', 2500);
     };
 
     window.clearEditAcaraSlot = function() {
