@@ -1,48 +1,6 @@
-// Swimapp - Anti-clash heat distribution & manual Buku Acara overrides (v2)
-//
-// Format override (per acara, kunci = "<evKey>_<jk>"):
-//   window.manualHeatOverrides[key] = {
-//       lanes:  8,                       // jumlah lintasan saat disimpan
-//       heats:  [ { 1: 'idAtlet', 4: 'idAtlet', ... }, ... ],   // SUSUNAN LENGKAP semua heat
-//       labels: [ 'KU 1', 'KU 1', ... ], // label group tiap heat
-//       excluded: [ 'idAtlet', ... ]     // atlet yang sengaja dikeluarkan dari heat
-//   }
-// Begitu satu acara diedit, seluruh susunan heat-nya disimpan (snapshot), jadi
-// penambahan/penghapusan atlet sesudahnya tidak menggeser atlet lain.
-window.manualHeatOverrides = window.manualHeatOverrides || {};
+// Swimapp - Anti-clash heat distribution & manual Buku Acara overrides
+window.manualHeatOverrides = window.manualHeatOverrides || {}; // { [evKey]: { [heatNum]: { [lane]: athleteId } } }
 
-const MANUAL_HEAT_STORAGE_KEY = 'swimapp_manualHeatOverrides_v1';
-
-// ---------- Persistensi ----------
-window.loadManualHeatOverrides = function() {
-    try {
-        const raw = localStorage.getItem(MANUAL_HEAT_STORAGE_KEY);
-        if (!raw) return;
-        const obj = JSON.parse(raw);
-        if (obj && typeof obj === 'object') window.manualHeatOverrides = obj;
-    } catch (e) { /* abaikan */ }
-};
-
-window.persistManualHeatOverrides = function() {
-    try {
-        localStorage.setItem(MANUAL_HEAT_STORAGE_KEY, JSON.stringify(window.manualHeatOverrides || {}));
-    } catch (e) { /* abaikan */ }
-};
-
-// Untuk digabung ke saveData()/load data utama aplikasi (mis. Supabase / file JSON):
-window.getManualHeatOverridesForSave = function() {
-    return JSON.parse(JSON.stringify(window.manualHeatOverrides || {}));
-};
-window.setManualHeatOverridesFromSave = function(obj) {
-    if (obj && typeof obj === 'object') {
-        window.manualHeatOverrides = obj;
-        window.persistManualHeatOverrides();
-    }
-};
-
-window.loadManualHeatOverrides();
-
-// ---------- Urutan lintasan ----------
 if (typeof window.getLaneOrder !== 'function') {
     window.getLaneOrder = function(lanesCount) {
         const count = parseInt(lanesCount, 10) || 8;
@@ -192,146 +150,39 @@ window.distributeAthletesToHeats = function(athletes, lanesCount) {
     return result;
 };
 
-// ---------- Override manual ----------
-window.eventOverrideKey = function(evConfig) {
-    return `${evConfig.evKey}_${evConfig.jk}`;
-};
-
-// Susunan akhir (otomatis + override). Mengembalikan { heatMaps, labels }.
-function buildHeatLayout(key, autoHeats, count) {
+window.applyManualHeatOverrides = function(evKey, heats, lanesCount) {
+    const count = parseInt(lanesCount, 10) || 8;
+    const evMap = window.manualHeatOverrides && window.manualHeatOverrides[evKey];
     const laneOrder = window.getLaneOrder(count);
 
-    const autoMaps = autoHeats.map(chunk => {
-        const m = {};
-        for (let idx = 0; idx < chunk.length; idx++) m[laneOrder[idx]] = chunk[idx];
-        return m;
+    const maps = heats.map(chunk => {
+        const assignMap = {};
+        for (let idx = 0; idx < chunk.length; idx++) assignMap[laneOrder[idx]] = chunk[idx];
+        return assignMap;
     });
-    const autoLabels = autoHeats.map(c => c.__groupLabel || '');
 
-    const snap = window.manualHeatOverrides && window.manualHeatOverrides[key];
-    if (!snap || !Array.isArray(snap.heats)) return { heatMaps: autoMaps, labels: autoLabels };
+    if (!evMap || typeof dataPeserta === 'undefined') return maps;
 
-    // Hanya atlet yang MASIH peserta sah acara ini yang boleh muncul.
-    const pool = {};
-    autoHeats.forEach(c => c.forEach(p => { pool[String(p.id)] = p; }));
+    Object.keys(evMap).forEach(hStr => {
+        const hIdx = parseInt(hStr, 10) - 1;
+        if (hIdx < 0) return;
+        while (maps.length <= hIdx) maps.push({});
 
-    const placed = {};
-    const maps = [];
-    const labels = [];
-
-    snap.heats.forEach((laneMap, hIdx) => {
-        const m = {};
-        Object.keys(laneMap || {}).forEach(lStr => {
+        const laneMap = evMap[hStr] || {};
+        Object.keys(laneMap).forEach(lStr => {
             const lane = parseInt(lStr, 10);
-            if (!(lane >= 1 && lane <= count)) return;
-            const id = String(laneMap[lStr] == null ? '' : laneMap[lStr]);
-            if (!id || !pool[id] || placed[id]) return;
-            m[lane] = pool[id];
-            placed[id] = true;
+            if (lane < 1 || lane > count) return;
+            const athleteId = laneMap[lStr];
+            if (athleteId === null || athleteId === '') {
+                delete maps[hIdx][lane];
+            } else {
+                const found = dataPeserta.find(p => String(p.id) === String(athleteId));
+                if (found) maps[hIdx][lane] = found;
+            }
         });
-        maps.push(m);
-        labels.push((snap.labels && snap.labels[hIdx]) || '');
     });
 
-    // Atlet baru / atlet yang lintasannya kini tidak ada -> taruh di slot kosong terbaik.
-    // Atlet yang sengaja dikeluarkan operator (excluded) tidak dimasukkan lagi.
-    const excluded = {};
-    (snap.excluded || []).forEach(id => { excluded[String(id)] = true; });
-    const unplaced = [];
-    autoHeats.forEach(c => c.forEach(p => {
-        const id = String(p.id);
-        if (!placed[id] && !excluded[id]) unplaced.push(p);
-    }));
-
-    unplaced.forEach(p => {
-        const label = typeof getGroupLabel === 'function' ? getGroupLabel(p) : '';
-        const club = normalizeClubKey(p);
-        let best = null;
-
-        maps.forEach((m, hIdx) => {
-            const freeLane = laneOrder.find(l => !m[l]);
-            if (!freeLane) return;
-            let clash = 0;
-            if (club) laneOrder.forEach(l => { if (m[l] && normalizeClubKey(m[l]) === club) clash++; });
-            const score = (labels[hIdx] === label ? 0 : 10000) + clash * 100 + hIdx;
-            if (!best || score < best.score) best = { score, hIdx, lane: freeLane };
-        });
-
-        if (best) {
-            maps[best.hIdx][best.lane] = p;
-        } else {
-            maps.push({ [laneOrder[0]]: p });
-            labels.push(label);
-        }
-    });
-
-    // Buang heat yang sudah kosong total.
-    const outMaps = [];
-    const outLabels = [];
-    maps.forEach((m, i) => {
-        if (Object.keys(m).length) { outMaps.push(m); outLabels.push(labels[i]); }
-    });
-
-    return { heatMaps: outMaps, labels: outLabels };
-}
-
-// Kompatibel dengan pemanggil lama: mengembalikan hanya heatMaps.
-window.applyManualHeatOverrides = function(key, heats, lanesCount) {
-    const count = parseInt(lanesCount, 10) || 8;
-    return buildHeatLayout(key, heats, count).heatMaps;
-};
-
-// Satu-satunya sumber susunan heat. Dipakai Buku Acara, Edit Acara, dan Timer
-// supaya nomor heat selalu sama di semua tab.
-window.getEventHeatMaps = function(evConfig, lanesCount) {
-    const count = parseInt(lanesCount, 10) || 8;
-    const validData = (typeof dataPeserta !== 'undefined' ? dataPeserta : [])
-        .filter(p => p && p.nama && p.nama.trim() !== '' && hasValidTahun(p));
-    const participants = validData.filter(p => p[evConfig.evKey] && p.jk === evConfig.jk);
-    const autoHeats = window.distributeAthletesToHeats(participants, count);
-    const { heatMaps, labels } = buildHeatLayout(window.eventOverrideKey(evConfig), autoHeats, count);
-
-    const laneOrder = window.getLaneOrder(count);
-    const heats = heatMaps.map((m, i) => {
-        const arr = [];
-        laneOrder.forEach(l => { if (m[l]) arr.push(m[l]); });
-        arr.__groupLabel = labels[i] || '';
-        return arr;
-    });
-    return { heats, heatMaps, labels, participants };
-};
-
-// Simpan susunan lengkap hasil edit manual.
-// `participants` = semua atlet sah acara ini; yang tidak punya lintasan dicatat
-// sebagai excluded (sengaja dikeluarkan) agar tidak otomatis masuk lagi.
-window.saveHeatLayoutOverride = function(evConfig, heatMaps, labels, lanesCount, participants) {
-    const count = parseInt(lanesCount, 10) || 8;
-    const heats = [];
-    const outLabels = [];
-    const placed = {};
-    heatMaps.forEach((m, i) => {
-        const laneMap = {};
-        let any = false;
-        for (let lane = 1; lane <= count; lane++) {
-            if (m && m[lane]) { laneMap[lane] = m[lane].id; placed[String(m[lane].id)] = true; any = true; }
-        }
-        if (any) { heats.push(laneMap); outLabels.push((labels && labels[i]) || ''); }
-    });
-    const excluded = (participants || [])
-        .filter(p => !placed[String(p.id)])
-        .map(p => p.id);
-    window.manualHeatOverrides = window.manualHeatOverrides || {};
-    window.manualHeatOverrides[window.eventOverrideKey(evConfig)] = { lanes: count, heats, labels: outLabels, excluded };
-    window.persistManualHeatOverrides();
-};
-
-window.clearHeatLayoutOverride = function(evConfig) {
-    if (window.manualHeatOverrides) delete window.manualHeatOverrides[window.eventOverrideKey(evConfig)];
-    window.persistManualHeatOverrides();
-};
-
-window.hasHeatLayoutOverride = function(evConfig) {
-    return !!(window.manualHeatOverrides && window.manualHeatOverrides[window.eventOverrideKey(evConfig)]);
+    return maps;
 };
 
 window.findEventClubClashes = function(heatMaps, lanesCount) {
