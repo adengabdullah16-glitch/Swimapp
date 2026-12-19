@@ -223,6 +223,81 @@
             showToast(`✅ Swap H${srcHeat}·L${srcLane} ↔ H${dstHeat}·L${dstLane} tersimpan.`, 'success', 2500);
         }
     };
+// ============================================================
+// DEBUG SEMENTARA - tempel TEPAT DI BAWAH blok "window.applyEditAcaraSwap = function() { ... };"
+// yang lama (jangan hapus yang lama). Definisi yang di bawah akan dipakai.
+// Setelah masalah ketemu, hapus blok debug ini.
+// ============================================================
+window.applyEditAcaraSwap = function() {
+    const log = [];
+    const step = m => log.push(m);
+    step('0. tombol Swap terpanggil');
+    try {
+        const evKey = _editAcaraSnapshot.evKey;
+        const heatMaps = _editAcaraSnapshot.heatMaps || [];
+        const srcVal = document.getElementById('editAcaraSource')?.value;
+        const dstVal = document.getElementById('editAcaraTarget')?.value;
+        step(`1. evKey=${evKey} | asal=${srcVal} | tujuan=${dstVal}`);
+        if (!evKey || !srcVal || !dstVal) { step('BERHENTI: pilihan kosong'); return; }
+        if (srcVal === dstVal) { step('BERHENTI: asal = tujuan'); return; }
+
+        const [srcHeatStr, srcLaneStr] = srcVal.split(':');
+        const [dstHeatStr, dstLaneStr] = dstVal.split(':');
+        const srcHeat = parseInt(srcHeatStr, 10);
+        const srcLane = parseInt(srcLaneStr, 10);
+        const dstHeat = parseInt(dstHeatStr, 10);
+        const dstLane = parseInt(dstLaneStr, 10);
+
+        const srcAthlete = heatMaps[srcHeat - 1]?.[srcLane];
+        const dstAthlete = heatMaps[dstHeat - 1]?.[dstLane];
+        step(`2. atlet asal=${srcAthlete ? srcAthlete.nama + ' (id ' + srcAthlete.id + ')' : 'TIDAK ADA'} | atlet tujuan=${dstAthlete ? dstAthlete.nama + ' (id ' + dstAthlete.id + ')' : 'kosong'}`);
+        if (!srcAthlete) { step('BERHENTI: atlet asal tidak ditemukan'); return; }
+
+        const srcMap = ensureOverrideSlot(evKey, srcHeat, srcLane);
+        const dstMap = ensureOverrideSlot(evKey, dstHeat, dstLane);
+        if (dstAthlete) {
+            dstMap[dstLane] = String(srcAthlete.id);
+            srcMap[srcLane] = String(dstAthlete.id);
+        } else {
+            dstMap[dstLane] = String(srcAthlete.id);
+            srcMap[srcLane] = '';
+        }
+        Object.keys(window.manualHeatOverrides[evKey]).forEach(hKey => {
+            const hNum = parseInt(hKey, 10);
+            if (hNum === dstHeat) return;
+            const laneObj = window.manualHeatOverrides[evKey][hKey];
+            Object.keys(laneObj).forEach(lKey => {
+                if (String(laneObj[lKey]) === String(srcAthlete.id) && !(hNum === srcHeat && parseInt(lKey, 10) === srcLane)) {
+                    laneObj[lKey] = '';
+                }
+            });
+        });
+        step('3. override tertulis: ' + JSON.stringify(window.manualHeatOverrides[evKey]));
+        step(`   typeof dataPeserta=${typeof dataPeserta} | typeof applyManualHeatOverrides=${typeof applyManualHeatOverrides} | jumlah acara ber-evKey sama=${(customEvents || []).filter(e => e.evKey === evKey).length}`);
+
+        isDirty = true;
+        try { saveData(); step('4. saveData OK'); }
+        catch (e) { step('4. saveData ERROR: ' + (e && e.message ? e.message : e)); }
+
+        try {
+            const ev = customEvents.find(e => e.evKey === evKey);
+            const lanes = parseInt(document.getElementById('inpLanes')?.value, 10) || 8;
+            const r = getEventHeatMaps(ev, lanes);
+            const now = r.heatMaps[dstHeat - 1]?.[dstLane];
+            const ok = now && String(now.id) === String(srcAthlete.id);
+            step(`5. cek hasil: di H${dstHeat}·L${dstLane} sekarang=${now ? now.nama : 'kosong'} | seharusnya=${srcAthlete.nama} | ${ok ? 'OVERRIDE DIPAKAI' : 'OVERRIDE TIDAK DIPAKAI'}`);
+        } catch (e) { step('5. cek hasil ERROR: ' + (e && e.message ? e.message : e)); }
+
+        closeEditAcaraModal();
+        step('6. modal ditutup');
+        try { renderBukuAcara(); step('7. renderBukuAcara OK'); }
+        catch (e) { step('7. renderBukuAcara ERROR: ' + (e && e.message ? e.message : e)); }
+    } catch (e) {
+        step('ERROR: ' + (e && e.message ? e.message : e));
+    } finally {
+        alert(log.join('\n'));
+    }
+};
 
     window.clearEditAcaraSlot = function() {
         const evKey = _editAcaraSnapshot.evKey;
