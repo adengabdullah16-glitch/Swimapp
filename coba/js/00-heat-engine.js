@@ -1,6 +1,49 @@
 // Swimapp - Anti-clash heat distribution & manual Buku Acara overrides
 window.manualHeatOverrides = window.manualHeatOverrides || {}; // { [evKey]: { [heatNum]: { [lane]: athleteId } } }
 
+function heatOverrideStorageKey() {
+    const kegId = (typeof kegiatan !== 'undefined' && kegiatan && kegiatan.id) ? kegiatan.id : 'default';
+    return 'swimapp_heat_overrides_' + kegId;
+}
+
+window.loadManualHeatOverrides = function(fromDbValue) {
+    let parsed = null;
+    if (fromDbValue && typeof fromDbValue === 'object' && !Array.isArray(fromDbValue)) {
+        parsed = fromDbValue;
+    } else if (typeof fromDbValue === 'string' && fromDbValue.trim()) {
+        try { parsed = JSON.parse(fromDbValue); } catch (e) { parsed = null; }
+    }
+    if (!parsed) {
+        try {
+            const raw = localStorage.getItem(heatOverrideStorageKey());
+            if (raw) parsed = JSON.parse(raw);
+        } catch (e) { parsed = null; }
+    }
+    const clean = (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+    window.manualHeatOverrides = clean;
+    try { localStorage.setItem(heatOverrideStorageKey(), JSON.stringify(clean)); } catch (e) {}
+    return clean;
+};
+
+window.setManualHeatOverride = function(evKey, heatNum, lane, athleteId, persist = true) {
+    if (!evKey || !heatNum || !lane) return;
+    const store = window.loadManualHeatOverrides(window.manualHeatOverrides);
+    if (!store[evKey]) store[evKey] = {};
+    if (!store[evKey][heatNum]) store[evKey][heatNum] = {};
+
+    if (athleteId === null || athleteId === undefined || athleteId === '') {
+        delete store[evKey][heatNum][lane];
+        if (!Object.keys(store[evKey][heatNum]).length) delete store[evKey][heatNum];
+        if (!Object.keys(store[evKey]).length) delete store[evKey];
+    } else {
+        store[evKey][heatNum][lane] = athleteId;
+    }
+
+    window.manualHeatOverrides = store;
+    try { localStorage.setItem(heatOverrideStorageKey(), JSON.stringify(store)); } catch (e) {}
+    if (persist && typeof saveData === 'function') saveData();
+};
+
 if (typeof window.getLaneOrder !== 'function') {
     window.getLaneOrder = function(lanesCount) {
         const count = parseInt(lanesCount, 10) || 8;
