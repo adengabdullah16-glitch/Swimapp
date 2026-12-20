@@ -31,6 +31,42 @@
     function getDurasi() { const v = parseFloat(val('inpDurasiGlobal')); return v > 0 ? Math.min(v, 999) : 3; }
     function cloneEvents(list) { return (list || []).map(e => ({ ...e })); }
 
+    // ---------- PERSISTENSI SWAP / MANUAL HEAT OVERRIDES ----------
+    function heatOverrideStorageKey() {
+        return 'swimapp_heat_overrides_' + (kegiatan?.id || 'default');
+    }
+    function readHeatOverridesLocal() {
+        const raw = window.manualHeatOverrides;
+        if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw;
+        try {
+            const txt = localStorage.getItem(heatOverrideStorageKey());
+            if (!txt) return {};
+            const parsed = JSON.parse(txt);
+            return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+        } catch (e) { return {}; }
+    }
+    function writeHeatOverridesLocal(obj) {
+        const clean = (obj && typeof obj === 'object' && !Array.isArray(obj)) ? obj : {};
+        window.manualHeatOverrides = clean;
+        try { localStorage.setItem(heatOverrideStorageKey(), JSON.stringify(clean)); } catch (e) {}
+    }
+    function hydrateHeatOverridesFromKegiatan() {
+        let fromDb = null;
+        const raw = kegiatan && kegiatan.manual_heat_overrides;
+        if (raw && typeof raw === 'object' && !Array.isArray(raw)) fromDb = raw;
+        else if (typeof raw === 'string' && raw.trim()) {
+            try { fromDb = JSON.parse(raw); } catch (e) { fromDb = null; }
+        }
+        if (fromDb && typeof fromDb === 'object' && !Array.isArray(fromDb)) {
+            writeHeatOverridesLocal(fromDb);
+        } else {
+            window.manualHeatOverrides = readHeatOverridesLocal();
+        }
+    }
+    function hasManualHeatOverridesCol() {
+        return !!kegiatan && ('manual_heat_overrides' in kegiatan);
+    }
+
     function rowToLocal(r) {
         const p = {
             id: r.id, nama: r.nama || '', jk: r.jk || '', klub: r.klub || '',
@@ -96,8 +132,11 @@
             tampil_seed: !!(document.getElementById('chkTampilSeed') || {}).checked,
             tampil_ket: !!(document.getElementById('chkTampilKet') || {}).checked
         } : {};
+        const overrides = readHeatOverridesLocal();
+        const extra = hasManualHeatOverridesCol() ? { manual_heat_overrides: overrides } : {};
         return JSON.stringify({
             ...v2,
+            ...extra,
             nama: globalNamaKegiatan,
             harga_per_nomor: Math.max(0, Math.round(globalHarga) || 0),
             jumlah_lintasan: getLanes(),
@@ -143,6 +182,7 @@
         const v2 = hasKegiatanV2();
         const mw = document.getElementById('migrasiWarn'); if (mw) mw.style.display = v2 ? 'none' : 'block';
         ['inpKota', 'inpNoteForm', 'chkTampilSeed', 'chkTampilKet'].forEach(id => { const el = document.getElementById(id); if (el) el.disabled = !v2; });
+        hydrateHeatOverridesFromKegiatan();
         updateGlobalTitle();
         renderFormNote();
     }
@@ -255,6 +295,9 @@
 
     function saveData() {
         if (!kegiatan || !currentUser || isStaffCetak()) return;   // admin cetak: hanya baca, tidak ada yang disimpan
+        if (window.manualHeatOverrides && typeof window.manualHeatOverrides === 'object') {
+            writeHeatOverridesLocal(window.manualHeatOverrides);
+        }
         isDirty = true;
         clearTimeout(syncTimer);
         syncTimer = setTimeout(syncNow, 600);
@@ -555,4 +598,3 @@
             setBootStatus('');
         }
     }
-
