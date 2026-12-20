@@ -4,7 +4,7 @@
     // (service role), jadi tidak perlu email aktif dan password tidak pernah disimpan di tabel kita.
     // ============================================================
     const STAFF_LEVEL_LABEL = { pendaftar: '📝 Admin Pendaftar', cetak: '🖨️ Admin Cetak' };
-    const STAFF_TAB_LABEL = { form: 'FORM A3', bukuacara: 'BUKU ACARA', startinglist: 'STARTINGLIST', result: 'RESULT', sertifikat: 'SERTIFIKAT', bestswimmer: 'PERENANG TERBAIK' };
+    const STAFF_TAB_LABEL = { form: 'FORM A3', bukuacara: 'BUKU ACARA', startinglist: 'STARTINGLIST', result: 'RESULT', sertifikat: 'SERTIFIKAT', bestswimmer: 'PERENANG TERBAIK', timer: 'TIMER' };
     let staffList = [];
     let staffEditId = null;      // user_id yang sedang diedit (null = mode tambah akun)
     let staffBusy = false;
@@ -42,9 +42,12 @@
     function renderStaffTabChecks(selected) {
         const box = document.getElementById('staffTabChecks');
         if (!box) return;
-        const pool = STAFF_TAB_POOL.cetak;
+        const basePool = (typeof STAFF_TAB_POOL !== 'undefined' && Array.isArray(STAFF_TAB_POOL.cetak))
+            ? STAFF_TAB_POOL.cetak
+            : Object.keys(STAFF_TAB_LABEL).filter(t => t !== 'form');
+        const pool = basePool.includes('timer') ? basePool : [...basePool, 'timer'];
         const sel = Array.isArray(selected) && selected.length ? selected : STAFF_CETAK_DEFAULT;
-        box.innerHTML = pool.map(t => `<label><input type="checkbox" value="${t}" ${sel.includes(t) ? 'checked' : ''}> ${STAFF_TAB_LABEL[t]}</label>`).join('');
+        box.innerHTML = pool.map(t => `<label><input type="checkbox" value="${t}" ${sel.includes(t) ? 'checked' : ''}> ${STAFF_TAB_LABEL[t] || t.toUpperCase()}</label>`).join('');
     }
     window.onStaffLevelChange = function() {
         const lv = val('selStaffLevel');
