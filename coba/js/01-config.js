@@ -163,4 +163,3 @@
     let groupEventMatrix = null;
     let kegiatan = null;          // baris aktif dari tabel kegiatan
     let customEventsSaved = [];   // salinan nomor lomba terakhir yang tersimpan
-
