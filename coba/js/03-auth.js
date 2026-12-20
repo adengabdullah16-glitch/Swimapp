@@ -164,7 +164,7 @@
 
     // ----- Staff: ADMIN PENDAFTAR & ADMIN CETAK (diatur super admin di Dashboard > Kelola Admin) -----
     // pendaftar = hanya Form A3 (boleh menulis data atlet); cetak = tab cetak terpilih (hanya baca).
-    const STAFF_TAB_POOL = { pendaftar: ['form'], cetak: ['bukuacara', 'startinglist', 'result', 'sertifikat', 'bestswimmer'] };
+    const STAFF_TAB_POOL = { pendaftar: ['form'], cetak: ['bukuacara', 'startinglist', 'result', 'sertifikat', 'bestswimmer', 'timer'] };
     const STAFF_CETAK_DEFAULT = ['result', 'sertifikat', 'bestswimmer'];
     function staffTabsFor(level, tabAkses) {
         const pool = STAFF_TAB_POOL[level];
@@ -237,4 +237,3 @@
         if (btnImport) btnImport.style.display = currentUser?.role === 'club' ? 'inline-flex' : 'none';
         buildTabs();
     }
-
