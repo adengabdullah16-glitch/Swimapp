@@ -157,11 +157,19 @@
         if (modal) modal.classList.remove('show');
     };
 
-    function ensureOverrideSlot(evKey, heatNum, laneNum) {
-        window.manualHeatOverrides = window.manualHeatOverrides || {};
-        if (!window.manualHeatOverrides[evKey]) window.manualHeatOverrides[evKey] = {};
-        if (!window.manualHeatOverrides[evKey][heatNum]) window.manualHeatOverrides[evKey][heatNum] = {};
-        return window.manualHeatOverrides[evKey][heatNum];
+    function persistOverrideMutation(evKey, heatNum, laneNum, athleteId) {
+        if (typeof window.setManualHeatOverride === 'function') {
+            window.setManualHeatOverride(evKey, heatNum, laneNum, athleteId, false);
+        } else {
+            window.manualHeatOverrides = window.manualHeatOverrides || {};
+            if (!window.manualHeatOverrides[evKey]) window.manualHeatOverrides[evKey] = {};
+            if (!window.manualHeatOverrides[evKey][heatNum]) window.manualHeatOverrides[evKey][heatNum] = {};
+            if (athleteId === null || athleteId === undefined || athleteId === '') {
+                window.manualHeatOverrides[evKey][heatNum][laneNum] = '';
+            } else {
+                window.manualHeatOverrides[evKey][heatNum][laneNum] = String(athleteId);
+            }
+        }
     }
 
     window.applyEditAcaraSwap = function() {
@@ -193,34 +201,35 @@
             return;
         }
 
-        const srcMap = ensureOverrideSlot(evKey, srcHeat, srcLane);
-        const dstMap = ensureOverrideSlot(evKey, dstHeat, dstLane);
-
         if (dstAthlete) {
-            dstMap[dstLane] = String(srcAthlete.id);
-            srcMap[srcLane] = String(dstAthlete.id);
+            persistOverrideMutation(evKey, dstHeat, dstLane, String(srcAthlete.id));
+            persistOverrideMutation(evKey, srcHeat, srcLane, String(dstAthlete.id));
         } else {
-            dstMap[dstLane] = String(srcAthlete.id);
-            srcMap[srcLane] = '';
+            persistOverrideMutation(evKey, dstHeat, dstLane, String(srcAthlete.id));
+            persistOverrideMutation(evKey, srcHeat, srcLane, '');
         }
 
-        Object.keys(window.manualHeatOverrides[evKey]).forEach(hKey => {
-            const hNum = parseInt(hKey, 10);
-            if (hNum === dstHeat) return;
-            const laneObj = window.manualHeatOverrides[evKey][hKey];
-            Object.keys(laneObj).forEach(lKey => {
-                if (String(laneObj[lKey]) === String(srcAthlete.id) && !(hNum === srcHeat && parseInt(lKey, 10) === srcLane)) {
-                    laneObj[lKey] = '';
-                }
+        const evOverrides = window.manualHeatOverrides && window.manualHeatOverrides[evKey];
+        if (evOverrides) {
+            Object.keys(evOverrides).forEach(hKey => {
+                const hNum = parseInt(hKey, 10);
+                if (hNum === dstHeat) return;
+                const laneObj = evOverrides[hKey];
+                Object.keys(laneObj).forEach(lKey => {
+                    if (String(laneObj[lKey]) === String(srcAthlete.id) && !(hNum === srcHeat && parseInt(lKey, 10) === srcLane)) {
+                        persistOverrideMutation(evKey, hNum, parseInt(lKey, 10), '');
+                    }
+                });
             });
-        });
+        }
 
         isDirty = true;
         if (typeof saveData === 'function') saveData();
         closeEditAcaraModal();
         renderBukuAcara();
         if (typeof showToast === 'function') {
-            showToast(`✅ Swap H${srcHeat}·L${srcLane} ↔ H${dstHeat}·L${dstLane} tersimpan.`, 'success', 2500);
+            const dbNote = (typeof isAdmin === 'function' && isAdmin()) ? 'tersimpan' : 'tersimpan lokal (login Admin untuk sinkron DB)';
+            showToast(`✅ Swap H${srcHeat}·L${srcLane} ↔ H${dstHeat}·L${dstLane} ${dbNote}.`, 'success', 2800);
         }
     };
 
@@ -232,8 +241,7 @@
         const [srcHeatStr, srcLaneStr] = srcVal.split(':');
         const srcHeat = parseInt(srcHeatStr, 10);
         const srcLane = parseInt(srcLaneStr, 10);
-        const srcMap = ensureOverrideSlot(evKey, srcHeat, srcLane);
-        srcMap[srcLane] = '';
+        persistOverrideMutation(evKey, srcHeat, srcLane, '');
 
         isDirty = true;
         if (typeof saveData === 'function') saveData();
